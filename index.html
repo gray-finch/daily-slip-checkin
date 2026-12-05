@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Daily slip check-in</title>
+<style>
+  body{font:17px/1.35 -apple-system,system-ui,sans-serif;margin:0;padding:12px 14px 96px;max-width:640px;color:#111}
+  h1{font-size:26px;margin:4px 0 2px} h2{font-size:19px;margin:22px 0 6px;padding-bottom:4px;border-bottom:2px solid #000}
+  h3{font-size:14px;margin:14px 0 4px;color:#555;text-transform:uppercase;letter-spacing:.05em}
+  label{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #eee}
+  input[type=checkbox]{width:24px;height:24px;flex:none;margin:0}
+  .right{margin-left:auto;color:#666;white-space:nowrap;padding-left:8px;font-size:15px}
+  .late{color:#b00;font-weight:600}
+  .push{background:#fff4e5;padding:8px;border-radius:6px;margin-top:8px;border:0}
+  .lesson{font-weight:600;margin:2px 0 4px}
+  textarea,input[type=password]{width:100%;font:inherit;box-sizing:border-box;padding:8px}
+  textarea{min-height:90px}
+  .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ccc;padding:10px 14px}
+  button{width:100%;font-size:19px;padding:12px;background:#000;color:#fff;border:0;border-radius:8px}
+  button:disabled{background:#888}
+  .msg{background:#e8f5e9;padding:10px;border-radius:6px} .warn{background:#fdecea;padding:10px;border-radius:6px}
+  .muted{color:#666} a{color:#000}
+</style>
+</head>
+<body>
+<div id="app" class="muted">Loading…</div>
+<script>
+const REPO = "gray-finch/daily-slip";
+const API = `https://api.github.com/repos/${REPO}/contents/`;
+const app = document.getElementById("app");
+
+function store(k, v) { try { v === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
+function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function today() {
+  const p = new Intl.DateTimeFormat("en-CA", {timeZone: "America/Chicago"}).format(new Date());
+  return p; // YYYY-MM-DD
+}
+function b64decode(s) { return new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g, "")), c => c.charCodeAt(0))); }
+function b64encode(s) { return btoa(String.fromCharCode(...new TextEncoder().encode(s))); }
+
+async function gh(path, opts = {}) {
+  const r = await fetch(API + path, {
+    ...opts,
+    headers: {"Authorization": "Bearer " + load("slip_token"), "Accept": "application/vnd.github+json", ...(opts.headers || {})},
+    cache: "no-store",
+  });
+  return r;
+}
+
+function askToken(msg) {
+  app.className = "";
+  app.innerHTML = `<h1>Daily slip check-in</h1>
+    ${msg ? `<p class="warn">${esc(msg)}</p>` : ""}
+    <p>Paste your GitHub check-in key once. It stays on this phone only.</p>
+    <input type="password" id="tok" placeholder="github_pat_…" autocomplete="off">
+    <div class="bar"><button id="savetok">Save key</button></div>`;
+  document.getElementById("savetok").onclick = () => {
+    const v = document.getElementById("tok").value.trim();
+    if (v) { store("slip_token", v); main(); }
+  };
+}
+
+async function main() {
+  if (!load("slip_token")) return askToken();
+  const date = new URLSearchParams(location.search).get("date") || today();
+  app.className = "muted"; app.textContent = "Loading…";
+  let r = await gh(`checkin/days/${date}.json`);
+  if (r.status === 401 || r.status === 403) return askToken("That key didn't work. It may have expired - make a new one.");
+  if (r.status === 404) { app.className = ""; app.innerHTML = `<h1>${esc(date)}</h1><p class="warn">No slip was printed for this day.</p>`; return; }
+  if (!r.ok) { app.className = ""; app.innerHTML = `<p class="warn">Couldn't reach GitHub (${r.status}). Try again in a minute.</p>`; return; }
+  const day = JSON.parse(b64decode((await r.json()).content));
+
+  let saved = null, sha = null;
+  r = await gh(`checkin/saved/${date}.json`);
+  if (r.ok) { const j = await r.json(); sha = j.sha; saved = JSON.parse(b64decode(j.content)); }
+  const done = new Set(saved ? saved.done : []);
+  const pushed = new Set(saved ? saved.push : []);
+  render(day, saved, done, pushed, sha);
+}
+
+function render(day, saved, done, pushed, sha, note) {
+  const shown = [];
+  const box = (it, right = "", cls = "") => {
+    shown.push(it.id);
+    return `<label><input type="checkbox" name="done" value="${esc(it.id)}"${done.has(it.id) ? " checked" : ""}>
+      <span>${esc(it.text)}</span><span class="right ${cls}">${esc(right)}</span></label>`;
+  };
+  let h = `<h1>${esc(day.title)}</h1><div class="muted">Day ${day.day_number}${saved ? " · checked in" : ""}</div>`;
+  if (note) h += `<p class="msg">${esc(note)}</p>`;
+  const un = day.unchecked.filter(d => d !== day.date).slice(-6);
+  if (un.length) h += `<p class="warn">Not checked in yet: ${un.map(d => `<a href="?date=${d}">${new Date(d + "T12:00").toLocaleDateString("en-US", {weekday: "short", month: "numeric", day: "numeric"})}</a>`).join(", ")}</p>`;
+  for (const c of day.classes) {
+    h += `<h2>B${esc(c.block)} ${esc(c.name)}</h2>`;
+    if (c.lesson) h += `<div class="lesson">${esc(c.lesson)}</div>`;
+    h += c.items.map(it => box(it)).join("");
+    if (c.carry.length) h += `<h3>Not done yet</h3>` + c.carry.map(it => box(it, it.from)).join("");
+    h += `<label class="push"><input type="checkbox" name="push" value="${esc(c.key)}"${pushed.has(c.key) ? " checked" : ""}>
+      <span>Didn't get to today's lesson - push the plan back a day</span></label>`;
+  }
+  h += `<h2>Prep</h2>`;
+  let any = false;
+  for (const [name, list] of Object.entries(day.prep)) {
+    if (!list.length) continue;
+    any = true;
+    h += `<h3>${esc(name)}</h3>` + list.map(it => box(it, it.right, it.right === "late" ? "late" : "")).join("");
+  }
+  if (!any) h += `<p class="muted">Nothing to print, grade or buy.</p>`;
+  h += `<h2>Journal</h2><textarea id="journal" placeholder="How did today go?">${esc(saved ? saved.journal || "" : "")}</textarea>
+    <div class="bar"><button id="save">Save check-in</button></div>`;
+  app.className = ""; app.innerHTML = h;
+
+  document.getElementById("save").onclick = async (e) => {
+    e.target.disabled = true; e.target.textContent = "Saving…";
+    const rec = {
+      date: day.date,
+      shown,
+      done: [...document.querySelectorAll('input[name=done]:checked')].map(x => x.value),
+      keys: day.classes.map(c => c.key),
+      push: [...document.querySelectorAll('input[name=push]:checked')].map(x => x.value),
+      journal: document.getElementById("journal").value,
+      saved_at: new Date().toISOString(),
+    };
+    const body = {message: `Check-in ${day.date}`, content: b64encode(JSON.stringify(rec, null, 1) + "\n")};
+    if (sha) body.sha = sha;
+    const r = await gh(`checkin/saved/${day.date}.json`, {method: "PUT", body: JSON.stringify(body)});
+    if (r.ok) {
+      const j = await r.json();
+      render(day, rec, new Set(rec.done), new Set(rec.push), j.content.sha,
+             "Saved. Anything still unchecked stays on tomorrow's slip.");
+    } else if (r.status === 409) {
+      main();   // changed elsewhere - reload and try again
+    } else {
+      e.target.disabled = false; e.target.textContent = "Save check-in";
+      alert("Couldn't save (" + r.status + "). Check your signal and try again.");
+    }
+  };
+}
+
+main();
+</script>
+</body>
+</html>
