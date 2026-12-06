@@ -63,6 +63,19 @@
   .sheet h2{margin:2px 4px 4px;font-size:20px}
   .sheet .note{margin:0 4px 12px;color:var(--muted);font-size:14px}
   .preview{width:100%;border-radius:12px;display:block;margin-bottom:12px;background:#000}
+  .iconbtn{position:relative}
+  .iconbtn .cnt{position:absolute;top:4px;right:2px;background:#e53935;color:#fff;font:700 11px/1 inherit;font-family:inherit;border-radius:999px;padding:3px 5px;min-width:18px}
+  .banner.voice{background:var(--hl);color:var(--ink);cursor:pointer}
+  .quote{background:var(--card);border-radius:16px;padding:14px 16px;margin-bottom:12px;font-size:18px;line-height:1.4}
+  .quote audio{width:100%}
+  .sugg{display:flex;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
+  .card .sugg:first-of-type{border-top:0}
+  .sugg input[type=checkbox]{width:22px;height:22px;flex:none}
+  .sugg .txt small{display:block;color:var(--muted);font-size:13px}
+  .sugg select{font:15px inherit;font-family:inherit;padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+  input.vtext{width:100%;font:17px inherit;font-family:inherit;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-bottom:4px}
+  .sheet h3{margin:14px 4px 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .btnrow{display:flex;gap:10px}.btnrow .btn{flex:1}
   .toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(120px);background:var(--accent);color:var(--accent-ink);padding:10px 16px;border-radius:999px;font-size:14px;transition:transform .25s;z-index:30}
   .toast.on{transform:translateX(-50%) translateY(0)}
 </style>
@@ -80,6 +93,7 @@ const $ = s => document.querySelector(s);
 const app = $("#app"), top_ = $("#top");
 const ICON = {
   cam: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  mic: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
   check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
 };
 
@@ -98,7 +112,8 @@ async function gh(path, opts = {}) {
 }
 
 // ------------------------------------------------------------------ state
-const S = {day: null, sha: null, done: new Set(), push: new Set(), journal: "", tab: null, saving: false, dirty: false, showDone: {}, hl: new Set()};
+const S = {day: null, sha: null, done: new Set(), push: new Set(), journal: "", tab: null, saving: false, dirty: false, showDone: {}, hl: new Set(),
+           todos: [], voice: new Set(), inbox: [], toDelete: []};
 
 function sections() {
   const out = [];
@@ -109,6 +124,9 @@ function sections() {
   }
   const prep = [];
   for (const [g, list] of Object.entries(S.day.prep)) for (const it of list) prep.push({...it, group: g});
+  const have = new Set(prep.map(p => p.id));
+  for (const t of S.todos) if (!have.has(t.id))
+    prep.push({id: t.id, text: t.text, group: "Added from voice notes", right: t.kind === "buy" ? (t.store || "buy") : showLabel(t.show)});
   out.push({key: "prep", label: "Prep", items: prep});
   out.push({key: "notes", label: "Notes", items: []});
   return out;
@@ -130,6 +148,7 @@ function renderTop() {
   top_.innerHTML = `<div class="top"><div class="grow"><h1>${esc(S.day.title)}</h1>
       <div class="sub">Day ${S.day.day_number} · ${left} left</div></div>
       <span class="status" id="status">${S.saving ? "Saving…" : S.dirty ? "Not saved" : S.sha ? "Saved" : ""}</span>
+      ${S.inbox.length ? `<button class="iconbtn" id="micBtn" aria-label="Voice notes">${ICON.mic}<span class="cnt">${S.inbox.length}</span></button>` : ""}
       <button class="iconbtn" id="scanBtn" aria-label="Scan slip">${ICON.cam}</button></div>
     <div class="progress"><i style="width:${pct}%"></i></div>
     <nav class="tabs" id="tabs">${secs.map(s => {
@@ -139,6 +158,7 @@ function renderTop() {
     }).join("")}</nav>`;
   document.documentElement.style.setProperty("--toph", top_.querySelector(".top").offsetHeight + "px");
   $("#scanBtn").onclick = () => $("#cam").click();
+  if ($("#micBtn")) $("#micBtn").onclick = () => openVoice(0);
   top_.querySelectorAll(".tab").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); window.scrollTo({top: 0}); });
   const on = top_.querySelector(".tab.on"); if (on) on.scrollIntoView({inline: "center", block: "nearest"});
 }
@@ -171,6 +191,8 @@ function render() {
   const sec = sections().find(s => s.key === S.tab);
   let h = "";
   const un = S.day.unchecked.filter(d => d !== S.day.date).slice(-5);
+  if (S.inbox.length && S.tab === sections()[0].key)
+    h += `<div class="banner voice" id="voiceBanner">🎙 ${S.inbox.length} voice note${S.inbox.length === 1 ? "" : "s"} to review — tap here</div>`;
   if (un.length && S.tab === sections()[0].key)
     h += `<div class="banner">Not checked in: ${un.map(d => `<a href="?date=${d}">${shortDate(d)}</a>`).join(", ")}</div>`;
   if (sec.cls) {
@@ -194,6 +216,7 @@ function render() {
   app.innerHTML = h;
 
   app.querySelectorAll(".row").forEach(r => r.onclick = () => toggle(r));
+  if ($("#voiceBanner")) $("#voiceBanner").onclick = () => openVoice(0);
   app.querySelectorAll(".doneToggle").forEach(b => b.onclick = () => { S.showDone[b.dataset.k] = !S.showDone[b.dataset.k]; render(); });
   app.querySelectorAll("[data-push]").forEach(b => b.onclick = () => {
     const k = b.dataset.push; S.push.has(k) ? S.push.delete(k) : S.push.add(k); changed(); render(); });
@@ -218,13 +241,13 @@ async function save(retry = true) {
   S.saving = true; S.dirty = false; setStatus("Saving…");
   const ids = allIds();
   const rec = {date: S.day.date, shown: ids, done: ids.filter(i => S.done.has(i)), keys: S.day.classes.map(c => c.key),
-               push: [...S.push], journal: S.journal, saved_at: new Date().toISOString()};
+               push: [...S.push], journal: S.journal, todos: S.todos, voice: [...S.voice], saved_at: new Date().toISOString()};
   const body = {message: `Check-in ${S.day.date}`, content: b64encode(JSON.stringify(rec, null, 1) + "\n")};
   if (S.sha) body.sha = S.sha;
   try {
     const r = await gh(`checkin/saved/${S.day.date}.json`, {method: "PUT", body: JSON.stringify(body)});
     S.saving = false;
-    if (r.ok) { S.sha = (await r.json()).content.sha; setStatus(S.dirty ? "Not saved" : "Saved"); return; }
+    if (r.ok) { S.sha = (await r.json()).content.sha; setStatus(S.dirty ? "Not saved" : "Saved"); dropReviewed(); return; }
     if ((r.status === 409 || r.status === 422) && retry) {
       const g = await gh(`checkin/saved/${S.day.date}.json`);
       S.sha = g.ok ? (await g.json()).sha : null; S.dirty = true; return save(false);
@@ -402,6 +425,193 @@ $("#cam").onchange = async e => {
     closeSheet(); if (pick.length) { changed(); toast(`Added ${pick.length} check${pick.length === 1 ? "" : "s"}`); } render();
   };
 };
+// ------------------------------------------------------------------ voice notes (ring / Shortcut)
+// The relay saves each note to checkin/voice/inbox/. Here you confirm what each one should do;
+// the choices go into this day's check-in, and the Pi applies them on the next sync.
+async function loadInbox() {
+  try {
+    const r = await gh("checkin/voice/inbox");
+    if (!r.ok) return;
+    const files = (await r.json()).filter(f => f.type === "file" && f.name.endsWith(".json"));
+    const notes = await Promise.all(files.map(async f => {
+      const g = await gh(f.path); if (!g.ok) return null;
+      const j = await g.json();
+      try { return {...JSON.parse(b64decode(j.content)), path: f.path, sha: j.sha}; } catch (e) { return null; }
+    }));
+    S.inbox = notes.filter(n => n && !S.voice.has(n.id)).sort((a, b) => a.recordedAt - b.recordedAt);
+    S.toDelete.push(...notes.filter(n => n && S.voice.has(n.id)));   // reviewed earlier, file left behind
+    render();
+  } catch (e) {}
+}
+
+async function dropReviewed() {
+  while (S.toDelete.length) {
+    const n = S.toDelete.shift();
+    try {
+      await gh(n.path, {method: "DELETE", body: JSON.stringify({message: "Voice note reviewed", sha: n.sha})});
+      if (n.audio) { const a = await gh(n.audio); if (a.ok) await gh(n.audio, {method: "DELETE", body: JSON.stringify({message: "Voice note reviewed", sha: (await a.json()).sha})}); }
+    } catch (e) {}   // the Pi cleans up anything left
+  }
+}
+
+const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+function addDays(iso, n) { const d = new Date(iso + "T12:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+function nextWeekday(iso, wd) { let d = addDays(iso, 1); while (new Date(d + "T12:00").getDay() !== wd) d = addDays(d, 1); return d; }
+function showLabel(s) { return !s || s === "next" ? "next day" : shortDate(s); }
+function noteDate(n) { return n.date || S.day.date; }
+
+const STOP = new Set(("the a an and or of to in on for with from at by is it its this that my our we i you they them was were be been " +
+  "have has had do did done finished finish complete completed got get all class block today kids students just also so then they're " +
+  "went over through need needs some more please").split(" "));
+function toks(s) {
+  return s.toLowerCase().replace(/\.(?=[a-z])/g, "").replace(/[^a-z0-9.+]+/g, " ").split(" ")
+    .map(w => w.replace(/^\.+|\.+$/g, "")).filter(w => w.length >= 2 && !STOP.has(w))
+    .map(w => w.length > 4 ? w.replace(/(ing|ed|es|s)$/, "") : w);
+}
+function classAliases(c, all) {
+  const b = c.block, name = c.name.toLowerCase();
+  const a = [`block ${b}`, `b${b}`, `period ${b}`, `${["", "first", "second", "third", "fourth"][b] || "x"} block`, `${["", "1st", "2nd", "3rd", "4th"][b] || "x"} block`];
+  const acr = c.name.split(/\s+/).filter(w => /^[A-Z0-9]/.test(w)).map(w => /^\d/.test(w) ? w : w[0]).join("").toLowerCase();
+  if (acr.length >= 2) a.push(acr);
+  if (/aerospace/.test(name)) a.push("aerospace", "aero", "ae", "flight");
+  if (/engineering design/.test(name)) a.push("ied", "intro to engineering", "engineering design");
+  if (/construction/.test(name)) a.push("construction", "con 1", "con one", "carpentry");
+  const others = all.filter(o => o !== c).map(o => o.name.toLowerCase()).join(" ");
+  for (const w of name.split(/\s+/)) if (w.length >= 6 && !others.includes(w)) a.push(w);
+  return [...new Set(a)];
+}
+function hasWord(text, phrase) { return new RegExp("(^|[^a-z0-9])" + phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^a-z0-9])").test(text); }
+
+function suggest(note) {
+  const raw = (note.text || "").trim();
+  const low = raw.toLowerCase().replace(/\.(?=[a-z])/g, "").replace(/[’]/g, "'");
+  const out = [];
+  const classes = S.day.classes;
+  const named = classes.filter(c => classAliases(c, classes).some(a => hasWord(low, a)));
+  const doneCue = /\b(done|finished|finish|did|got through|covered|completed|complete|went over|handed out|passed out|collected|gave|took|printed|graded|entered|posted|checked off|wrapped up)\b/.test(low);
+  const pushCue = /\b(didn't|did not|never|couldn't) (get to|get through|finish|start|do|cover)\b|ran out of time|\bpush(ed)? (it |the plan |the lesson |everything )?back\b|\bbehind\b/.test(low);
+  const allCue = /\b(everything|all of it|all items|whole (lesson|plan|thing|list)|all done|all of today)\b/.test(low);
+  const prepCue = /\b(printed|graded|powerschool|entered|copies|copied|ordered|bought)\b/.test(low);
+
+  // check-offs
+  const groups = new Set();
+  if (/\b(printed|copies|copied)\b/.test(low)) groups.add("Print");
+  if (/\bgraded\b/.test(low)) groups.add("Grade");
+  if (/\b(powerschool|entered)\b/.test(low)) groups.add("PowerSchool");
+  if (/\b(ordered|bought)\b/.test(low)) groups.add("Buy");
+  const pool = [];
+  if (named.length || !prepCue)
+    for (const c of (named.length ? named : classes))
+      for (const it of [...c.items, ...c.carry]) pool.push({...it, cls: c});
+  for (const [g, list] of Object.entries(S.day.prep))
+    if (groups.size ? groups.has(g) : !named.length) for (const it of list) pool.push({...it, group: g});
+  const nt = new Set(toks(raw));
+  const matched = [];
+  for (const it of pool) {
+    if (S.done.has(it.id)) continue;
+    const t = [...new Set(toks(it.text))]; if (!t.length) continue;
+    const hits = t.filter(w => nt.has(w)).length;
+    if ((hits >= 2 && hits / t.length >= 0.5) || (hits >= 1 && hits === t.length && (t.length <= 2 || !it.id.startsWith("R|"))))
+      matched.push(it);
+  }
+  if (doneCue && !pushCue) {
+    for (const it of matched) out.push({k: "done", id: it.id, on: true, label: it.text, sub: it.cls ? `B${it.cls.block} ${it.cls.name}` : it.group});
+    for (const c of named) {
+      const open = [...c.items, ...c.carry].filter(it => !S.done.has(it.id) && !matched.includes(it));
+      if (open.length && (allCue || !matched.length))
+        out.push({k: "all", key: c.key, on: allCue, label: `Check off everything left in B${c.block}`, sub: `${open.length} item${open.length === 1 ? "" : "s"} · ${c.name}`});
+    }
+  } else if (doneCue) {
+    for (const it of matched) out.push({k: "done", id: it.id, on: false, label: it.text, sub: it.cls ? `B${it.cls.block} ${it.cls.name}` : it.group});
+  }
+  for (const c of named)
+    if (!S.push.has(c.key) && (pushCue || doneCue))
+      out.push({k: "push", key: c.key, on: pushCue && !(doneCue && matched.length && !/\b(didn't|did not) (get to|start)\b.*\blesson\b/.test(low)),
+                label: `Push the B${c.block} plan back a day`, sub: c.name});
+
+  // buy / remind / journal
+  const storeM = low.match(/\b(amazon|menards|home depot|lowe'?s|walmart|hobby lobby|harbor freight)\b/);
+  const buyCue = !!storeM || /\b(buy|purchase|pick up|grab|get more|need more|we need|running low|ran out of|run out of|out of|restock|order (more|some|a|an|another|new|\d))\b/.test(low);
+  const remindCue = /\b(remind|reminder|don't forget|do not forget|make sure|to-?do|tomorrow|next week|monday|tuesday|wednesday|thursday|friday)\b/.test(low);
+  const journalCue = /^(note|journal|reflection)\b|\bnote to self\b|\bnext year\b/.test(low);
+  const store = storeM ? storeM[1].replace(/\b\w/g, x => x.toUpperCase()).replace("Lowes", "Lowe's") : (/\border\b/.test(low) ? "Amazon" : "");
+  let show = "next";
+  const wd = low.match(/\b(monday|tuesday|wednesday|thursday|friday)\b/);
+  if (/next week/.test(low)) show = nextWeekday(noteDate(note), 1);
+  else if (wd && !/tomorrow/.test(low)) show = nextWeekday(noteDate(note), DAYS.indexOf(wd[1]));
+  const anyCheck = out.some(s => s.on);
+  out.push({k: "buy", store, on: buyCue && !anyCheck, label: "Add to the buy list"});
+  out.push({k: "remind", show, on: remindCue && !buyCue && !anyCheck, label: "Put it on a slip as a to-do"});
+  out.push({k: "journal", on: journalCue || !out.some(s => s.on), label: "Save to today's journal"});
+
+  let clean = raw.replace(/^(okay|ok|so|um+|uh+|hey)[,.]?\s+/i, "");
+  for (let p = 0; p < 3; p++) clean = clean.replace(/^(remind me (to|that)|reminder:?|note:?|journal:?|note to self:?|i need to|need to|we need( to)?|don't forget to|make sure (to|i)|add|buy|purchase|order|pick up|grab|get|more)\s+/i, "");
+  clean = clean
+    .replace(/\s+(from|at|on) (amazon|menards|home depot|lowe'?s|walmart|hobby lobby|harbor freight)\b/i, "")
+    .replace(/\s+(to|on) (the |my )?(buy|shopping) list\b/i, "").replace(/[.!]+$/, "").trim();
+  clean = clean ? clean[0].toUpperCase() + clean.slice(1) : "";
+  return {out, text: (buyCue || remindCue) && clean ? clean : raw};
+}
+
+function openVoice(i) {
+  if (!S.inbox.length) { closeSheet(); return; }
+  i = Math.max(0, Math.min(i, S.inbox.length - 1));
+  const n = S.inbox[i];
+  const {out, text} = suggest(n);
+  const other = noteDate(n) !== S.day.date;
+  const dayOpts = (sel) => {
+    const base = noteDate(n), opts = [["next", "Next school day"]];
+    for (let k = 1; k <= 5; k++) { const d = nextWeekday(base, k); opts.push([d, shortDate(d)]); }
+    if (sel !== "next" && !opts.some(o => o[0] === sel)) opts.push([sel, shortDate(sel)]);
+    return opts.map(([v, l]) => `<option value="${v}" ${v === sel ? "selected" : ""}>${esc(l)}</option>`).join("");
+  };
+  const row = (s, j) => {
+    let extra = "";
+    if (s.k === "buy") extra = `<select data-store="${j}">${["", "Menards", "Amazon", "Home Depot", "Lowe's", "Walmart", "Hobby Lobby", "Harbor Freight"]
+      .map(v => `<option value="${esc(v)}" ${v === s.store ? "selected" : ""}>${v || "Any store"}</option>`).join("")}</select>`;
+    if (s.k === "remind") extra = `<select data-show="${j}">${dayOpts(s.show)}</select>`;
+    return `<label class="sugg"><input type="checkbox" data-s="${j}" ${s.on ? "checked" : ""}><div class="txt">${esc(s.label)}${s.sub ? `<small>${esc(s.sub)}</small>` : ""}</div>${extra}</label>`;
+  };
+  const checks = out.map((s, j) => [s, j]).filter(([s]) => ["done", "all", "push"].includes(s.k));
+  const rest = out.map((s, j) => [s, j]).filter(([s]) => !["done", "all", "push"].includes(s.k));
+  openSheet(`<h2>Voice note ${i + 1} of ${S.inbox.length}</h2>
+    <p class="note">${esc(shortDate(noteDate(n)))} · ${esc(n.time || "")}${n.client ? " · " + esc(n.client) : ""}${other ? ` · checks go on ${esc(S.day.title)}` : ""}</p>
+    <div class="quote">${n.text ? "“" + esc(n.text) + "”" : `<div id="aud">Loading recording…</div>`}</div>
+    ${checks.length ? `<h3>Check off</h3><div class="card">${checks.map(([s, j]) => row(s, j)).join("")}</div>` : ""}
+    <h3>Also</h3><div class="card">${rest.map(([s, j]) => row(s, j)).join("")}</div>
+    <h3>Wording for the list or journal</h3><input class="vtext" id="vtext" value="${esc(text)}" placeholder="Type what this note says">
+    <button class="btn" id="vApply">Apply</button>
+    <div class="btnrow"><button class="btn secondary" id="vSkip">${S.inbox.length > 1 ? "Skip for now" : "Close"}</button><button class="btn secondary" id="vDel">Discard note</button></div>`);
+  if (!n.text && n.audio) gh(n.audio, {headers: {"Accept": "application/vnd.github.raw"}}).then(r => r.ok ? r.blob() : null).then(b => {
+    const el = $("#aud"); if (el) el.outerHTML = b ? `<audio controls src="${URL.createObjectURL(b)}"></audio>` : "Couldn't load the recording."; });
+  $("#vSkip").onclick = () => S.inbox.length > 1 ? openVoice((i + 1) % S.inbox.length) : closeSheet();
+  $("#vDel").onclick = () => finishNote(i, "Discarded");
+  $("#vApply").onclick = () => {
+    const pick = [...document.querySelectorAll("#sheetPanel input[data-s]:checked")].map(x => out[+x.dataset.s]);
+    const words = $("#vtext").value.trim();
+    if (pick.some(s => ["buy", "remind", "journal"].includes(s.k)) && !words) { toast("Type the wording first"); $("#vtext").focus(); return; }
+    let k = 0, n2 = 0;
+    for (const s of pick) {
+      if (s.k === "done") { S.done.add(s.id); S.hl.add(s.id); n2++; }
+      if (s.k === "all") { const c = S.day.classes.find(c => c.key === s.key); for (const it of [...c.items, ...c.carry]) if (!S.done.has(it.id)) { S.done.add(it.id); S.hl.add(it.id); n2++; } }
+      if (s.k === "push") S.push.add(s.key);
+      if (s.k === "buy") S.todos.push({id: `V|${n.id}|${k++}`, kind: "buy", text: words,
+        store: document.querySelector(`#sheetPanel [data-store="${out.indexOf(s)}"]`).value, show: "next"});
+      if (s.k === "remind") S.todos.push({id: `V|${n.id}|${k++}`, kind: "remind", text: words,
+        show: document.querySelector(`#sheetPanel [data-show="${out.indexOf(s)}"]`).value});
+      if (s.k === "journal") S.journal = (S.journal.trim() ? S.journal.trim() + "\n" : "") + `${n.time ? n.time + " — " : ""}${words}`;
+    }
+    finishNote(i, pick.length ? (n2 ? `Checked off ${n2}` : "Applied") : "Marked reviewed");
+  };
+}
+
+function finishNote(i, msg) {
+  const n = S.inbox.splice(i, 1)[0];
+  S.voice.add(n.id); S.toDelete.push(n);
+  changed(); toast(msg); render();
+  if (S.inbox.length) openVoice(i); else closeSheet();
+}
+
 function openSheet(h) { $("#sheetPanel").innerHTML = h; $("#sheet").classList.add("on"); }
 function closeSheet() { $("#sheet").classList.remove("on"); }
 $("#sheet").onclick = e => { if (e.target.id === "sheet") closeSheet(); };
@@ -431,8 +641,10 @@ async function main() {
     const j = await r.json(); S.sha = j.sha; const rec = JSON.parse(b64decode(j.content));
     S.done = new Set(rec.done || []); S.push = new Set(rec.push || []); S.journal = rec.journal || "";
     for (const id of S.done) if (id.startsWith("PUSH|")) { S.push.add(id.slice(5)); S.done.delete(id); }
+    S.todos = rec.todos || []; S.voice = new Set(rec.voice || []);
   }
   render();
+  loadInbox();
 }
 main();
 </script>
