@@ -1,8 +1,17 @@
 # Voice notes → daily slip
 
 A voice note from the Pebble Index 01 ring (or an iPhone Shortcut) goes to a small relay,
-which saves it to the private `daily-slip` repo. On the check-in page you see a
-🎙 badge; tap it to confirm what each note should do:
+which saves it to the private `daily-slip` repo.
+
+**Automatic check-offs.** If the note names a class (or a prep task like "graded") and
+says it was done, and the words match items on that day's slip, the relay checks them off
+right away: "Block 3 finished the notebook PPT and made the IED folder", "Construction got
+through everything", "Graded the general safety test". A clear "push it back" /
+"didn't get to the lesson" pushes that class's plan. Auto-checked items show highlighted
+on the check-in page; uncheck anything that's wrong.
+
+Anything else waits for you. On the check-in page you see a 🎙 badge; tap it to confirm
+what each note should do:
 
 - **Check off** items it mentions ("Block 3 finished the notebook PPT")
 - **Push** a class back a day ("Aerospace didn't get to the work time")
@@ -10,7 +19,7 @@ which saves it to the private `daily-slip` repo. On the check-in page you see a
 - **To-do on a future slip** ("Remind me to email the counselor Tuesday")
 - **Journal** ("Note for next year, the miter saw demo ran long")
 
-Nothing changes until you tap Apply. Notes you haven't reviewed print on the next slip.
+Notes you haven't reviewed print on the next slip.
 
 ## 1. GitHub key for the relay
 
@@ -58,4 +67,5 @@ Pebble app → Index 01 → Webhook:
 - Header: `Authorization` = `Bearer <RELAY_TOKEN>`
 - Send: **Transcription** (if a note has no transcript, the relay keeps the recording
   and the page lets you play it)
-- Trigger: one button combination, so your other ring notes stay out of the slip
+- Trigger: one button combination (e.g. a double press), so only those notes go to the
+  slip and your other ring notes stay out of it

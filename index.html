@@ -113,7 +113,7 @@ async function gh(path, opts = {}) {
 
 // ------------------------------------------------------------------ state
 const S = {day: null, sha: null, done: new Set(), push: new Set(), journal: "", tab: null, saving: false, dirty: false, showDone: {}, hl: new Set(),
-           todos: [], voice: new Set(), inbox: [], toDelete: []};
+           todos: [], voice: new Set(), inbox: [], toDelete: [], autoSeen: new Set()};
 
 function sections() {
   const out = [];
@@ -241,7 +241,7 @@ async function save(retry = true) {
   S.saving = true; S.dirty = false; setStatus("Saving…");
   const ids = allIds();
   const rec = {date: S.day.date, shown: ids, done: ids.filter(i => S.done.has(i)), keys: S.day.classes.map(c => c.key),
-               push: [...S.push], journal: S.journal, todos: S.todos, voice: [...S.voice], saved_at: new Date().toISOString()};
+               push: [...S.push], journal: S.journal, todos: S.todos, voice: [...S.voice], auto_seen: [...S.autoSeen], saved_at: new Date().toISOString()};
   const body = {message: `Check-in ${S.day.date}`, content: b64encode(JSON.stringify(rec, null, 1) + "\n")};
   if (S.sha) body.sha = S.sha;
   try {
@@ -438,8 +438,22 @@ async function loadInbox() {
       const j = await g.json();
       try { return {...JSON.parse(b64decode(j.content)), path: f.path, sha: j.sha}; } catch (e) { return null; }
     }));
-    S.inbox = notes.filter(n => n && !S.voice.has(n.id)).sort((a, b) => a.recordedAt - b.recordedAt);
-    S.toDelete.push(...notes.filter(n => n && S.voice.has(n.id)));   // reviewed earlier, file left behind
+    // The relay already checked off what the note clearly said; show those here too.
+    let n2 = 0, dirty = false;
+    for (const n of notes) {
+      if (!n || !n.auto || n.auto.date !== S.day.date) continue;
+      if (!S.autoSeen.has(n.id)) {
+        for (const id of n.auto.done || []) if (!S.done.has(id)) { S.done.add(id); S.hl.add(id); n2++; }
+        for (const k of n.auto.push || []) S.push.add(k);
+        S.autoSeen.add(n.id); dirty = true;
+      }
+      if (n.review === false && !S.voice.has(n.id)) { S.voice.add(n.id); dirty = true; }
+    }
+    const del = new Set(S.toDelete.map(n => n.path));
+    S.toDelete.push(...notes.filter(n => n && S.voice.has(n.id) && !del.has(n.path)));   // handled, file left behind
+    S.inbox = notes.filter(n => n && n.review !== false && !S.voice.has(n.id)).sort((a, b) => a.recordedAt - b.recordedAt);
+    if (dirty) changed();
+    if (n2) toast(`🎙 Checked off ${n2} from voice`);
     render();
   } catch (e) {}
 }
@@ -484,10 +498,17 @@ function hasWord(text, phrase) { return new RegExp("(^|[^a-z0-9])" + phrase.repl
 
 function suggest(note) {
   const raw = (note.text || "").trim();
-  const low = raw.toLowerCase().replace(/\.(?=[a-z])/g, "").replace(/[’]/g, "'");
+  const whole = raw.toLowerCase().replace(/\.(?=[a-z])/g, "").replace(/[’]/g, "'");
+  // "finished X, and remind me to Y": only the first part is a check-off
+  const clauses = raw.split(/[,;!?]+|\.(?!\d)|\s+(?:and then|but|also|plus|then)\s+/).map(c => c.trim()).filter(Boolean);
+  const laterRe = /\b(remind|reminder|don't forget|make sure|to-?do|tomorrow|next week|need to|have to)\b/i;
+  const buyRe = /\b(amazon|menards|home depot|lowe'?s|walmart|hobby lobby|harbor freight|buy|purchase|pick up|grab|get more|need more|we need|running low|ran out of (?!time)|run out of|out of (?!time)|restock|order (more|some|a|an|another|new|\d))\b/i;
+  const doneText = clauses.filter(c => !laterRe.test(c) && !buyRe.test(c)).join(", ");
+  const actText = clauses.filter(c => laterRe.test(c) || buyRe.test(c)).join(", ") || raw;
+  const low = doneText.toLowerCase().replace(/\.(?=[a-z])/g, "").replace(/[’]/g, "'");
   const out = [];
   const classes = S.day.classes;
-  const named = classes.filter(c => classAliases(c, classes).some(a => hasWord(low, a)));
+  const named = classes.filter(c => classAliases(c, classes).some(a => hasWord(whole, a)));
   const doneCue = /\b(done|finished|finish|did|got through|covered|completed|complete|went over|handed out|passed out|collected|gave|took|printed|graded|entered|posted|checked off|wrapped up)\b/.test(low);
   const pushCue = /\b(didn't|did not|never|couldn't) (get to|get through|finish|start|do|cover)\b|ran out of time|\bpush(ed)? (it |the plan |the lesson |everything )?back\b|\bbehind\b/.test(low);
   const allCue = /\b(everything|all of it|all items|whole (lesson|plan|thing|list)|all done|all of today)\b/.test(low);
@@ -505,7 +526,7 @@ function suggest(note) {
       for (const it of [...c.items, ...c.carry]) pool.push({...it, cls: c});
   for (const [g, list] of Object.entries(S.day.prep))
     if (groups.size ? groups.has(g) : !named.length) for (const it of list) pool.push({...it, group: g});
-  const nt = new Set(toks(raw));
+  const nt = new Set(toks(doneText));
   const matched = [];
   for (const it of pool) {
     if (S.done.has(it.id)) continue;
@@ -530,22 +551,22 @@ function suggest(note) {
                 label: `Push the B${c.block} plan back a day`, sub: c.name});
 
   // buy / remind / journal
-  const storeM = low.match(/\b(amazon|menards|home depot|lowe'?s|walmart|hobby lobby|harbor freight)\b/);
-  const buyCue = !!storeM || /\b(buy|purchase|pick up|grab|get more|need more|we need|running low|ran out of|run out of|out of|restock|order (more|some|a|an|another|new|\d))\b/.test(low);
-  const remindCue = /\b(remind|reminder|don't forget|do not forget|make sure|to-?do|tomorrow|next week|monday|tuesday|wednesday|thursday|friday)\b/.test(low);
-  const journalCue = /^(note|journal|reflection)\b|\bnote to self\b|\bnext year\b/.test(low);
-  const store = storeM ? storeM[1].replace(/\b\w/g, x => x.toUpperCase()).replace("Lowes", "Lowe's") : (/\border\b/.test(low) ? "Amazon" : "");
+  const storeM = whole.match(/\b(amazon|menards|home depot|lowe'?s|walmart|hobby lobby|harbor freight)\b/);
+  const buyCue = buyRe.test(whole);
+  const remindCue = /\b(remind|reminder|don't forget|do not forget|make sure|to-?do|tomorrow|next week|monday|tuesday|wednesday|thursday|friday)\b/.test(whole);
+  const journalCue = /^(note|journal|reflection)\b|\bnote to self\b|\bnext year\b/.test(whole);
+  const store = storeM ? storeM[1].replace(/\b\w/g, x => x.toUpperCase()).replace("Lowes", "Lowe's") : (/\border\b/.test(whole) ? "Amazon" : "");
   let show = "next";
-  const wd = low.match(/\b(monday|tuesday|wednesday|thursday|friday)\b/);
-  if (/next week/.test(low)) show = nextWeekday(noteDate(note), 1);
-  else if (wd && !/tomorrow/.test(low)) show = nextWeekday(noteDate(note), DAYS.indexOf(wd[1]));
+  const wd = whole.match(/\b(monday|tuesday|wednesday|thursday|friday)\b/);
+  if (/next week/.test(whole)) show = nextWeekday(noteDate(note), 1);
+  else if (wd && !/tomorrow/.test(whole)) show = nextWeekday(noteDate(note), DAYS.indexOf(wd[1]));
   const anyCheck = out.some(s => s.on);
-  out.push({k: "buy", store, on: buyCue && !anyCheck, label: "Add to the buy list"});
-  out.push({k: "remind", show, on: remindCue && !buyCue && !anyCheck, label: "Put it on a slip as a to-do"});
+  out.push({k: "buy", store, on: buyCue, label: "Add to the buy list"});
+  out.push({k: "remind", show, on: remindCue && !buyCue, label: "Put it on a slip as a to-do"});
   out.push({k: "journal", on: journalCue || !out.some(s => s.on), label: "Save to today's journal"});
 
-  let clean = raw.replace(/^(okay|ok|so|um+|uh+|hey)[,.]?\s+/i, "");
-  for (let p = 0; p < 3; p++) clean = clean.replace(/^(remind me (to|that)|reminder:?|note:?|journal:?|note to self:?|i need to|need to|we need( to)?|don't forget to|make sure (to|i)|add|buy|purchase|order|pick up|grab|get|more)\s+/i, "");
+  let clean = actText.replace(/^(okay|ok|so|um+|uh+|hey)[,.]?\s+/i, "");
+  for (let p = 0; p < 3; p++) clean = clean.replace(/^(and|also|so|then|plus|remind me (to|that)|reminder:?|note:?|journal:?|note to self:?|i need to|need to|we need( to)?|don't forget to|make sure (to|i)|add|buy|purchase|order|pick up|grab|get|more)\s+/i, "");
   clean = clean
     .replace(/\s+(from|at|on) (amazon|menards|home depot|lowe'?s|walmart|hobby lobby|harbor freight)\b/i, "")
     .replace(/\s+(to|on) (the |my )?(buy|shopping) list\b/i, "").replace(/[.!]+$/, "").trim();
@@ -577,6 +598,7 @@ function openVoice(i) {
   openSheet(`<h2>Voice note ${i + 1} of ${S.inbox.length}</h2>
     <p class="note">${esc(shortDate(noteDate(n)))} · ${esc(n.time || "")}${n.client ? " · " + esc(n.client) : ""}${other ? ` · checks go on ${esc(S.day.title)}` : ""}</p>
     <div class="quote">${n.text ? "“" + esc(n.text) + "”" : `<div id="aud">Loading recording…</div>`}</div>
+    ${n.auto && (n.auto.labels || []).length ? `<p class="note">Already done from this note: ${esc(n.auto.labels.join("; "))}</p>` : ""}
     ${checks.length ? `<h3>Check off</h3><div class="card">${checks.map(([s, j]) => row(s, j)).join("")}</div>` : ""}
     <h3>Also</h3><div class="card">${rest.map(([s, j]) => row(s, j)).join("")}</div>
     <h3>Wording for the list or journal</h3><input class="vtext" id="vtext" value="${esc(text)}" placeholder="Type what this note says">
@@ -641,12 +663,13 @@ async function main() {
     const j = await r.json(); S.sha = j.sha; const rec = JSON.parse(b64decode(j.content));
     S.done = new Set(rec.done || []); S.push = new Set(rec.push || []); S.journal = rec.journal || "";
     for (const id of S.done) if (id.startsWith("PUSH|")) { S.push.add(id.slice(5)); S.done.delete(id); }
-    S.todos = rec.todos || []; S.voice = new Set(rec.voice || []);
+    S.todos = rec.todos || []; S.voice = new Set(rec.voice || []); S.autoSeen = new Set(rec.auto_seen || []);
   }
   render();
   loadInbox();
 }
 main();
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.day) loadInbox(); });
 </script>
 </body>
 </html>
