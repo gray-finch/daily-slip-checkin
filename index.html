@@ -2,143 +2,438 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Daily slip check-in</title>
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Daily slip</title>
 <style>
-  body{font:17px/1.35 -apple-system,system-ui,sans-serif;margin:0;padding:12px 14px 96px;max-width:640px;color:#111}
-  h1{font-size:26px;margin:4px 0 2px} h2{font-size:19px;margin:22px 0 6px;padding-bottom:4px;border-bottom:2px solid #000}
-  h3{font-size:14px;margin:14px 0 4px;color:#555;text-transform:uppercase;letter-spacing:.05em}
-  label{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #eee}
-  input[type=checkbox]{width:24px;height:24px;flex:none;margin:0}
-  .right{margin-left:auto;color:#666;white-space:nowrap;padding-left:8px;font-size:15px}
-  .late{color:#b00;font-weight:600}
-  .push{background:#fff4e5;padding:8px;border-radius:6px;margin-top:8px;border:0}
-  .lesson{font-weight:600;margin:2px 0 4px}
-  textarea,input[type=password]{width:100%;font:inherit;box-sizing:border-box;padding:8px}
-  textarea{min-height:90px}
-  .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ccc;padding:10px 14px}
-  button{width:100%;font-size:19px;padding:12px;background:#000;color:#fff;border:0;border-radius:8px}
-  button:disabled{background:#888}
-  .msg{background:#e8f5e9;padding:10px;border-radius:6px} .warn{background:#fdecea;padding:10px;border-radius:6px}
-  .muted{color:#666} a{color:#000}
+  :root{--bg:#f4f4f1;--card:#fff;--ink:#141414;--muted:#6b6b6b;--line:#e4e4df;--accent:#141414;--accent-ink:#fff;--ok:#1f7a3a;--warn:#b3261e;--chip:#e9e9e4;--hl:#fff6d6}
+  @media (prefers-color-scheme:dark){:root{--bg:#0f0f0f;--card:#1b1b1b;--ink:#f2f2f2;--muted:#9a9a9a;--line:#2a2a2a;--accent:#f2f2f2;--accent-ink:#111;--chip:#262626;--hl:#3a3320}}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,system-ui,"Segoe UI",sans-serif}
+  .top{position:sticky;top:0;z-index:5;background:var(--accent);color:var(--accent-ink);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:12px}
+  .top h1{font-size:21px;margin:0;letter-spacing:.01em}
+  .top .sub{font-size:13px;opacity:.75}
+  .top .grow{flex:1;min-width:0}
+  .iconbtn{border:0;background:transparent;color:inherit;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;cursor:pointer}
+  .iconbtn:active{background:rgba(127,127,127,.25)}
+  .status{font-size:12px;opacity:.8;white-space:nowrap}
+  .progress{height:4px;background:rgba(127,127,127,.35)}
+  .progress i{display:block;height:100%;background:#4caf50;width:0;transition:width .3s}
+  .tabs{position:sticky;top:var(--toph,64px);z-index:4;background:var(--bg);display:flex;gap:8px;overflow-x:auto;padding:10px 12px;scrollbar-width:none;border-bottom:1px solid var(--line)}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{flex:none;border:0;background:var(--chip);color:var(--ink);padding:8px 14px;border-radius:999px;font:600 15px/1 inherit;font-family:inherit;display:flex;gap:7px;align-items:center;cursor:pointer}
+  .tab .n{font-size:12px;background:var(--card);border-radius:999px;padding:3px 7px;min-width:22px;text-align:center}
+  .tab.on{background:var(--accent);color:var(--accent-ink)}
+  .tab.on .n{background:rgba(127,127,127,.35);color:inherit}
+  .tab.clear .n{background:var(--ok);color:#fff}
+  main{padding:14px 12px calc(40px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto;min-height:70vh}
+  .hero{margin:4px 4px 12px}
+  .hero .k{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .hero .t{font-size:22px;font-weight:700;margin-top:2px}
+  .card{background:var(--card);border-radius:16px;padding:4px 0;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+  .card h3{margin:12px 16px 4px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .row{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border-top:1px solid var(--line);cursor:pointer;transition:opacity .25s,transform .25s,background .3s}
+  .card .row:first-of-type{border-top:0}
+  .row.gone{opacity:0;transform:translateX(30px)}
+  .row.hl{background:var(--hl)}
+  .box{flex:none;width:26px;height:26px;border:2px solid var(--ink);border-radius:7px;display:grid;place-items:center;margin-top:-1px}
+  .row.done .box{background:var(--ink);color:var(--card)}
+  .row.done .txt{color:var(--muted);text-decoration:line-through}
+  .txt{flex:1}
+  .tag{flex:none;font-size:13px;color:var(--muted);padding-top:2px}
+  .tag.late{color:var(--warn);font-weight:700}
+  .doneToggle{width:100%;border:0;background:transparent;color:var(--muted);padding:12px 16px;text-align:left;font:15px inherit;font-family:inherit;border-top:1px solid var(--line);cursor:pointer}
+  .empty{padding:18px 16px;color:var(--muted)}
+  .allclear{padding:22px 16px;text-align:center;color:var(--ok);font-weight:600}
+  .pushbtn{width:100%;border:1.5px dashed var(--line);background:transparent;color:var(--ink);padding:13px;border-radius:14px;font:15px inherit;font-family:inherit;cursor:pointer}
+  .pushbtn.on{border:1.5px solid var(--warn);color:var(--warn);font-weight:600}
+  textarea{width:100%;min-height:160px;border:0;border-radius:16px;padding:14px;font:17px/1.4 inherit;font-family:inherit;background:var(--card);color:var(--ink)}
+  .banner{background:#fdecea;color:#7a1712;border-radius:14px;padding:12px 14px;margin:0 0 12px;font-size:15px}
+  .banner a{color:inherit;font-weight:600}
+  @media (prefers-color-scheme:dark){.banner{background:#3a1a18;color:#ffb4ab}}
+  .center{padding:40px 20px;text-align:center;color:var(--muted)}
+  input[type=password]{width:100%;font:17px inherit;font-family:inherit;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+  .btn{width:100%;border:0;background:var(--accent);color:var(--accent-ink);padding:14px;border-radius:14px;font:600 17px inherit;font-family:inherit;margin-top:12px;cursor:pointer}
+  .btn.secondary{background:var(--chip);color:var(--ink)}
+  .sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45);display:none;align-items:flex-end}
+  .sheet.on{display:flex}
+  .sheet .panel{background:var(--bg);width:100%;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}
+  .sheet h2{margin:2px 4px 4px;font-size:20px}
+  .sheet .note{margin:0 4px 12px;color:var(--muted);font-size:14px}
+  .preview{width:100%;border-radius:12px;display:block;margin-bottom:12px;background:#000}
+  .toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(120px);background:var(--accent);color:var(--accent-ink);padding:10px 16px;border-radius:999px;font-size:14px;transition:transform .25s;z-index:30}
+  .toast.on{transform:translateX(-50%) translateY(0)}
 </style>
 </head>
 <body>
-<div id="app" class="muted">Loading…</div>
+<div id="top"></div>
+<main id="app"><div class="center">Loading…</div></main>
+<div class="sheet" id="sheet"><div class="panel" id="sheetPanel"></div></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
 <script>
 const REPO = "gray-finch/daily-slip";
 const API = `https://api.github.com/repos/${REPO}/contents/`;
-const app = document.getElementById("app");
+const $ = s => document.querySelector(s);
+const app = $("#app"), top_ = $("#top");
+const ICON = {
+  cam: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+};
 
 function store(k, v) { try { v === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
 function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
-function today() {
-  const p = new Intl.DateTimeFormat("en-CA", {timeZone: "America/Chicago"}).format(new Date());
-  return p; // YYYY-MM-DD
-}
+function today() { return new Intl.DateTimeFormat("en-CA", {timeZone: "America/Chicago"}).format(new Date()); }
 function b64decode(s) { return new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g, "")), c => c.charCodeAt(0))); }
-function b64encode(s) { return btoa(String.fromCharCode(...new TextEncoder().encode(s))); }
+function b64encode(s) { const b = new TextEncoder().encode(s); let o = ""; for (let i = 0; i < b.length; i += 0x8000) o += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(o); }
+function shortDate(d) { return new Date(d + "T12:00").toLocaleDateString("en-US", {weekday: "short", month: "numeric", day: "numeric"}); }
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2200); }
 
 async function gh(path, opts = {}) {
-  const r = await fetch(API + path, {
-    ...opts,
-    headers: {"Authorization": "Bearer " + load("slip_token"), "Accept": "application/vnd.github+json", ...(opts.headers || {})},
-    cache: "no-store",
-  });
-  return r;
+  return fetch(API + path, {...opts, cache: "no-store",
+    headers: {"Authorization": "Bearer " + load("slip_token"), "Accept": "application/vnd.github+json", ...(opts.headers || {})}});
 }
 
-function askToken(msg) {
-  app.className = "";
-  app.innerHTML = `<h1>Daily slip check-in</h1>
-    ${msg ? `<p class="warn">${esc(msg)}</p>` : ""}
-    <p>Paste your GitHub check-in key once. It stays on this phone only.</p>
-    <input type="password" id="tok" placeholder="github_pat_…" autocomplete="off">
-    <div class="bar"><button id="savetok">Save key</button></div>`;
-  document.getElementById("savetok").onclick = () => {
-    const v = document.getElementById("tok").value.trim();
-    if (v) { store("slip_token", v); main(); }
+// ------------------------------------------------------------------ state
+const S = {day: null, sha: null, done: new Set(), push: new Set(), journal: "", tab: null, saving: false, dirty: false, showDone: {}, hl: new Set()};
+
+function sections() {
+  const out = [];
+  for (const c of S.day.classes) {
+    const acr = c.name.split(/\s+/).filter(w => /^[A-Z0-9]/.test(w)).map(w => /^\d/.test(w) ? w : w[0]).join("");
+    out.push({key: "c" + c.block, label: acr || "B" + c.block, cls: c,
+              items: [...c.items, ...c.carry.map(x => ({...x, right: x.from, carry: true}))]});
+  }
+  const prep = [];
+  for (const [g, list] of Object.entries(S.day.prep)) for (const it of list) prep.push({...it, group: g});
+  out.push({key: "prep", label: "Prep", items: prep});
+  out.push({key: "notes", label: "Notes", items: []});
+  return out;
+}
+function allIds() {
+  const ids = [];
+  for (const s of sections()) for (const it of s.items) ids.push(it.id);
+  for (const c of S.day.classes) ids.push("PUSH|" + c.key);
+  return ids;
+}
+function remaining(sec) { return sec.items.filter(it => !S.done.has(it.id)).length; }
+
+// ------------------------------------------------------------------ render
+function renderTop() {
+  const secs = sections();
+  const total = secs.reduce((a, s) => a + s.items.length, 0);
+  const left = secs.reduce((a, s) => a + remaining(s), 0);
+  const pct = total ? Math.round(100 * (total - left) / total) : 0;
+  top_.innerHTML = `<div class="top"><div class="grow"><h1>${esc(S.day.title)}</h1>
+      <div class="sub">Day ${S.day.day_number} · ${left} left</div></div>
+      <span class="status" id="status">${S.saving ? "Saving…" : S.dirty ? "Not saved" : S.sha ? "Saved" : ""}</span>
+      <button class="iconbtn" id="scanBtn" aria-label="Scan slip">${ICON.cam}</button></div>
+    <div class="progress"><i style="width:${pct}%"></i></div>
+    <nav class="tabs" id="tabs">${secs.map(s => {
+      const n = remaining(s);
+      const badge = s.key === "notes" ? "" : `<span class="n">${n || "✓"}</span>`;
+      return `<button class="tab ${S.tab === s.key ? "on" : ""} ${s.key !== "notes" && !n ? "clear" : ""}" data-tab="${s.key}">${esc(s.label)}${badge}</button>`;
+    }).join("")}</nav>`;
+  document.documentElement.style.setProperty("--toph", top_.querySelector(".top").offsetHeight + "px");
+  $("#scanBtn").onclick = () => $("#cam").click();
+  top_.querySelectorAll(".tab").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); window.scrollTo({top: 0}); });
+  const on = top_.querySelector(".tab.on"); if (on) on.scrollIntoView({inline: "center", block: "nearest"});
+}
+
+function rowHtml(it) {
+  const d = S.done.has(it.id);
+  const late = it.right === "late";
+  return `<div class="row ${d ? "done" : ""} ${S.hl.has(it.id) ? "hl" : ""}" data-id="${esc(it.id)}">
+    <div class="box">${d ? ICON.check : ""}</div><div class="txt">${esc(it.text)}</div>
+    ${it.right ? `<div class="tag ${late ? "late" : ""}">${esc(it.right)}</div>` : ""}</div>`;
+}
+
+function listCard(title, items, key) {
+  const open = items.filter(it => !S.done.has(it.id)), shut = items.filter(it => S.done.has(it.id));
+  if (!items.length) return "";
+  let h = `<div class="card">${title ? `<h3>${esc(title)}</h3>` : ""}`;
+  h += open.map(rowHtml).join("");
+  if (!open.length) h += `<div class="allclear">All done</div>`;
+  if (shut.length) {
+    const k = key + "|" + title;
+    h += `<button class="doneToggle" data-k="${esc(k)}">${S.showDone[k] ? "Hide" : "Show"} done (${shut.length})</button>`;
+    if (S.showDone[k]) h += shut.map(rowHtml).join("");
+  }
+  return h + `</div>`;
+}
+
+function render() {
+  if (!S.tab) S.tab = sections()[0].key;
+  renderTop();
+  const sec = sections().find(s => s.key === S.tab);
+  let h = "";
+  const un = S.day.unchecked.filter(d => d !== S.day.date).slice(-5);
+  if (un.length && S.tab === sections()[0].key)
+    h += `<div class="banner">Not checked in: ${un.map(d => `<a href="?date=${d}">${shortDate(d)}</a>`).join(", ")}</div>`;
+  if (sec.cls) {
+    const c = sec.cls;
+    h += `<div class="hero"><div class="k">Block ${esc(c.block)} · ${esc(c.name)}</div><div class="t">${esc(c.lesson || "No lesson")}</div></div>`;
+    h += listCard("", sec.items.filter(i => !i.carry), sec.key);
+    h += listCard("Not done yet", sec.items.filter(i => i.carry), sec.key);
+    const p = S.push.has(c.key);
+    h += `<button class="pushbtn ${p ? "on" : ""}" data-push="${esc(c.key)}">${p ? "Plan pushed back a day — tap to undo" : "Didn't get to this lesson? Push the plan back a day"}</button>`;
+  } else if (sec.key === "prep") {
+    h += `<div class="hero"><div class="k">Block 2</div><div class="t">Prep</div></div>`;
+    const groups = {};
+    for (const it of sec.items) (groups[it.group] = groups[it.group] || []).push(it);
+    const gs = Object.keys(groups);
+    h += gs.length ? gs.map(g => listCard(g, groups[g], "prep")).join("") : `<div class="card"><div class="empty">Nothing to print, grade or buy.</div></div>`;
+  } else {
+    h += `<div class="hero"><div class="k">Journal</div><div class="t">How did today go?</div></div>
+      <textarea id="journal" placeholder="Notes for future you…">${esc(S.journal)}</textarea>`;
+    if (un.length) h += `<div class="banner" style="margin-top:12px">Not checked in: ${un.map(d => `<a href="?date=${d}">${shortDate(d)}</a>`).join(", ")}</div>`;
+  }
+  app.innerHTML = h;
+
+  app.querySelectorAll(".row").forEach(r => r.onclick = () => toggle(r));
+  app.querySelectorAll(".doneToggle").forEach(b => b.onclick = () => { S.showDone[b.dataset.k] = !S.showDone[b.dataset.k]; render(); });
+  app.querySelectorAll("[data-push]").forEach(b => b.onclick = () => {
+    const k = b.dataset.push; S.push.has(k) ? S.push.delete(k) : S.push.add(k); changed(); render(); });
+  const j = $("#journal"); if (j) j.oninput = () => { S.journal = j.value; changed(); };
+}
+
+function toggle(r) {
+  const id = r.dataset.id;
+  S.hl.delete(id);
+  if (S.done.has(id)) { S.done.delete(id); changed(); render(); return; }
+  S.done.add(id); changed();
+  r.classList.add("done"); r.querySelector(".box").innerHTML = ICON.check;
+  setTimeout(() => { r.classList.add("gone"); setTimeout(render, 230); }, 260);
+}
+
+// ------------------------------------------------------------------ saving (automatic)
+let saveTimer = null;
+function changed() { S.dirty = true; setStatus("Not saved"); clearTimeout(saveTimer); saveTimer = setTimeout(save, 1200); }
+function setStatus(t) { const e = $("#status"); if (e) e.textContent = t; }
+async function save(retry = true) {
+  if (S.saving) { clearTimeout(saveTimer); saveTimer = setTimeout(save, 800); return; }
+  S.saving = true; S.dirty = false; setStatus("Saving…");
+  const ids = allIds();
+  const rec = {date: S.day.date, shown: ids, done: ids.filter(i => S.done.has(i)), keys: S.day.classes.map(c => c.key),
+               push: [...S.push], journal: S.journal, saved_at: new Date().toISOString()};
+  const body = {message: `Check-in ${S.day.date}`, content: b64encode(JSON.stringify(rec, null, 1) + "\n")};
+  if (S.sha) body.sha = S.sha;
+  try {
+    const r = await gh(`checkin/saved/${S.day.date}.json`, {method: "PUT", body: JSON.stringify(body)});
+    S.saving = false;
+    if (r.ok) { S.sha = (await r.json()).content.sha; setStatus(S.dirty ? "Not saved" : "Saved"); return; }
+    if ((r.status === 409 || r.status === 422) && retry) {
+      const g = await gh(`checkin/saved/${S.day.date}.json`);
+      S.sha = g.ok ? (await g.json()).sha : null; S.dirty = true; return save(false);
+    }
+    S.dirty = true; setStatus("Not saved"); toast("Couldn't save (" + r.status + "). Will retry.");
+  } catch (e) { S.saving = false; S.dirty = true; setStatus("Offline"); toast("No connection. Will retry."); }
+  clearTimeout(saveTimer); saveTimer = setTimeout(save, 8000);
+}
+window.addEventListener("beforeunload", e => { if (S.dirty || S.saving) { e.preventDefault(); e.returnValue = ""; } });
+
+// ------------------------------------------------------------------ swipe between tabs
+(function () {
+  let x0 = null, y0 = null;
+  document.addEventListener("touchstart", e => { if (e.target.closest("textarea,.sheet,.tabs")) return; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, {passive: true});
+  document.addEventListener("touchend", e => {
+    if (x0 === null || !S.day) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
+    const ks = sections().map(s => s.key), i = ks.indexOf(S.tab);
+    const j = Math.max(0, Math.min(ks.length - 1, i + (dx < 0 ? 1 : -1)));
+    if (j !== i) { S.tab = ks[j]; render(); window.scrollTo({top: 0}); }
+  }, {passive: true});
+})();
+
+// ------------------------------------------------------------------ photo scan of the printed slip
+// The slip prints a small black bar at the left and right edge of every checkbox row.
+// We find those two columns of bars in the photo, pair them up row by row, and read
+// how much pen ink sits inside each checkbox (its position between the bars is known).
+async function readSlip(file, rows) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, {imageOrientation: "from-image"}); } catch (e) { bmp = await createImageBitmap(file); }
+  let W = bmp.width, H = bmp.height;
+  const sc = Math.min(1, 2600 / Math.max(W, H)); W = Math.round(W * sc); H = Math.round(H * sc);
+  const rot = W > H;  // slip is tall; turn landscape photos upright
+  const cw = rot ? H : W, ch = rot ? W : H;
+  const cv = document.createElement("canvas"); cv.width = cw; cv.height = ch;
+  const ctx = cv.getContext("2d", {willReadFrequently: true});
+  if (rot) { ctx.translate(cw, 0); ctx.rotate(Math.PI / 2); }
+  ctx.drawImage(bmp, 0, 0, W, H); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const px = ctx.getImageData(0, 0, cw, ch).data, N = cw * ch;
+  const g = new Float32Array(N);
+  for (let i = 0, j = 0; i < N; i++, j += 4) g[i] = 0.299 * px[j] + 0.587 * px[j + 1] + 0.114 * px[j + 2];
+  // adaptive threshold with an integral image
+  const ii = new Float64Array((cw + 1) * (ch + 1));
+  for (let y = 0; y < ch; y++) { let s = 0; for (let x = 0; x < cw; x++) { s += g[y * cw + x]; ii[(y + 1) * (cw + 1) + x + 1] = ii[y * (cw + 1) + x + 1] + s; } }
+  const r = Math.max(8, Math.round(Math.min(cw, ch) / 30));
+  const dark = new Uint8Array(N);
+  for (let y = 0; y < ch; y++) {
+    const y0 = Math.max(0, y - r), y1 = Math.min(ch, y + r + 1);
+    for (let x = 0; x < cw; x++) {
+      const x0 = Math.max(0, x - r), x1 = Math.min(cw, x + r + 1);
+      const sum = ii[y1 * (cw + 1) + x1] - ii[y0 * (cw + 1) + x1] - ii[y1 * (cw + 1) + x0] + ii[y0 * (cw + 1) + x0];
+      const mean = sum / ((x1 - x0) * (y1 - y0));
+      dark[y * cw + x] = g[y * cw + x] < mean - 18 ? 1 : 0;
+    }
+  }
+  // connected components (two-pass, union-find)
+  const lab = new Int32Array(N), par = [0];
+  const find = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const i = y * cw + x; if (!dark[i]) continue;
+    const a = x ? lab[i - 1] : 0, b = y ? lab[i - cw] : 0;
+    if (!a && !b) { par.push(par.length); lab[i] = par.length - 1; }
+    else if (a && b) { const ra = find(a), rb = find(b); lab[i] = Math.min(ra, rb); if (ra !== rb) par[Math.max(ra, rb)] = Math.min(ra, rb); }
+    else lab[i] = a || b;
+  }
+  const st = new Map();
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const l = lab[y * cw + x]; if (!l) continue; const k = find(l);
+    let s = st.get(k); if (!s) st.set(k, s = {n: 0, x0: x, x1: x, y0: y, y1: y, sx: 0, sy: 0});
+    s.n++; s.sx += x; s.sy += y; if (x < s.x0) s.x0 = x; if (x > s.x1) s.x1 = x; if (y < s.y0) s.y0 = y; if (y > s.y1) s.y1 = y;
+  }
+  // candidate marks: small solid upright bars
+  const cand = [];
+  for (const s of st.values()) {
+    const w = s.x1 - s.x0 + 1, h = s.y1 - s.y0 + 1;
+    if (s.n < 15 || w < 3 || h < 6) continue;
+    const fill = s.n / (w * h), asp = h / w;
+    if (fill > 0.72 && asp > 1.4 && asp < 3.4) cand.push({x: s.sx / s.n, y: s.sy / s.n, w, h});
+  }
+  // find the two longest near-vertical lines of similar bars (RANSAC over nearby pairs)
+  function bestLine(pts) {
+    let best = null; const sorted = [...pts].sort((a, b) => a.y - b.y);
+    for (let i = 0; i < sorted.length; i++) for (let j = i + 1; j < Math.min(sorted.length, i + 14); j++) {
+      const a = sorted[i], b = sorted[j]; const dx = b.x - a.x, dy = b.y - a.y;
+      if (dy <= 0 || Math.abs(dx) > dy * 0.35 || Math.max(a.h, b.h) > 1.6 * Math.min(a.h, b.h)) continue;
+      const L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, tol = Math.max(a.w, b.w) * 0.9;
+      const inl = pts.filter(p => Math.abs((p.x - a.x) * uy - (p.y - a.y) * ux) < tol && p.h < 1.7 * a.h && p.h > a.h / 1.7);
+      if (!best || inl.length > best.inl.length) best = {inl, ux, uy};
+    }
+    return best;
+  }
+  const l1 = bestLine(cand);
+  if (!l1 || l1.inl.length < 4) return {error: "Couldn't find the slip's edge marks. Lay the slip flat, fit the whole thing in the photo, and try again."};
+  const rest = cand.filter(p => !l1.inl.includes(p));
+  const l2 = bestLine(rest);
+  if (!l2 || l2.inl.length < 4) return {error: "Only found marks on one side of the slip. Make sure both edges are in the photo."};
+  const mx = l => l.inl.reduce((a, p) => a + p.x, 0) / l.inl.length;
+  const [Lc, Rc] = mx(l1) < mx(l2) ? [l1, l2] : [l2, l1];
+  // order each column top to bottom, then match to the known rows by spacing
+  function align(col) {
+    const ux = col.ux, uy = col.uy;
+    const pts = col.inl.map(p => ({...p, t: p.x * ux + p.y * uy})).sort((a, b) => a.t - b.t);
+    const out = new Array(rows.length).fill(null);
+    const span = rows[rows.length - 1].y - rows[0].y || 1;
+    let scale = (pts[pts.length - 1].t - pts[0].t) / span;
+    out[0] = pts[0]; let lastRow = 0, lastPt = pts[0], k = 1;
+    for (let i = 1; i < rows.length; i++) {
+      const pred = lastPt.t + scale * (rows[i].y - rows[lastRow].y);
+      const gap = scale * Math.min(rows[i].y - rows[i - 1].y, i + 1 < rows.length ? rows[i + 1].y - rows[i].y : 1e9);
+      let bestJ = -1, bestD = 1e9;
+      for (let j = k; j < Math.min(pts.length, k + 4); j++) { const d = Math.abs(pts[j].t - pred); if (d < bestD) { bestD = d; bestJ = j; } }
+      if (bestJ >= 0 && bestD < 0.45 * gap) {
+        out[i] = pts[bestJ];
+        if (rows[i].y > rows[lastRow].y) scale = 0.7 * scale + 0.3 * (pts[bestJ].t - lastPt.t) / (rows[i].y - rows[lastRow].y);
+        lastRow = i; lastPt = pts[bestJ]; k = bestJ + 1;
+      }
+    }
+    return out;
+  }
+  const A = align(Lc), B = align(Rc);
+  const found = A.filter((p, i) => p && B[i]).length;
+  if (found < rows.length * 0.6) return {error: `Only matched ${found} of ${rows.length} rows. Try a straighter, closer photo with the whole slip in view.`};
+  // read ink inside each box
+  const result = {}, marks = [];
+  let lastV = null;
+  const vecs = rows.map((_, i) => A[i] && B[i] ? [B[i].x - A[i].x, B[i].y - A[i].y] : null);
+  rows.forEach((row, i) => {
+    let L = A[i], V = vecs[i];
+    if (!V) { // borrow the nearest row's direction
+      for (let d = 1; d < rows.length && !V; d++) V = vecs[i - d] || vecs[i + d];
+      if (!L && B[i] && V) L = {x: B[i].x - V[0], y: B[i].y - V[1]};
+    }
+    if (!L || !V) return;
+    const cx = L.x + row.f * V[0], cy = L.y + row.f * V[1];
+    const size = row.s * Math.hypot(V[0], V[1]), hw = Math.max(2, size * 0.22);
+    let n = 0, d = 0;
+    for (let y = Math.round(cy - hw); y <= Math.round(cy + hw); y++) for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) {
+      if (x < 0 || y < 0 || x >= cw || y >= ch) continue; n++; d += dark[y * cw + x];
+    }
+    const ink = n ? d / n : 0;
+    result[row.id] = ink > 0.05;
+    marks.push({x: cx, y: cy, size, on: result[row.id]});
+  });
+  // small preview with what was read
+  const pv = document.createElement("canvas"), ps = Math.min(1, 900 / ch);
+  pv.width = Math.round(cw * ps); pv.height = Math.round(ch * ps);
+  const pc = pv.getContext("2d"); pc.drawImage(cv, 0, 0, pv.width, pv.height);
+  for (const m of marks) { pc.lineWidth = 3; pc.strokeStyle = m.on ? "#2e9d4b" : "#d33"; pc.strokeRect((m.x - m.size * .8) * ps, (m.y - m.size * .8) * ps, m.size * 1.6 * ps, m.size * 1.6 * ps); }
+  return {result, preview: pv.toDataURL("image/jpeg", 0.8), matched: found};
+}
+
+$("#cam").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f || !S.day) return;
+  if (!S.day.scan || !S.day.scan.rows || !S.day.scan.rows.length) { toast("This day's slip has no scan layout."); return; }
+  openSheet(`<h2>Reading your slip…</h2><p class="note">Hang on a second.</p>`);
+  await new Promise(r => setTimeout(r, 30));
+  let out;
+  try { out = await readSlip(f, S.day.scan.rows); } catch (err) { out = {error: "Couldn't read that photo: " + err.message}; }
+  if (out.error) { openSheet(`<h2>Couldn't read the slip</h2><p class="note">${esc(out.error)}</p><button class="btn" id="again">Try again</button><button class="btn secondary" id="close">Close</button>`);
+    $("#again").onclick = () => { closeSheet(); $("#cam").click(); }; $("#close").onclick = closeSheet; return; }
+  const text = {}; for (const s of sections()) for (const it of s.items) text[it.id] = (s.cls ? "B" + s.cls.block + " · " : "") + it.text;
+  for (const c of S.day.classes) text["PUSH|" + c.key] = `B${c.block} · Didn't get to this lesson (push back a day)`;
+  const on = Object.keys(out.result).filter(id => out.result[id] && !S.done.has(id) && !(id.startsWith("PUSH|") && S.push.has(id.slice(5))));
+  openSheet(`<h2>Found ${on.length} new check${on.length === 1 ? "" : "s"}</h2>
+    <p class="note">Green boxes were read as checked. Untick anything that's wrong, then add them.</p>
+    <img class="preview" src="${out.preview}" alt="">
+    <div class="card">${on.map(id => `<label class="row"><input type="checkbox" data-id="${esc(id)}" checked style="width:22px;height:22px"><div class="txt">${esc(text[id] || id)}</div></label>`).join("") || `<div class="empty">No new pen checks found.</div>`}</div>
+    <button class="btn" id="apply">${on.length ? "Add checks" : "Close"}</button><button class="btn secondary" id="retake">Retake photo</button>`);
+  $("#retake").onclick = () => { closeSheet(); $("#cam").click(); };
+  $("#apply").onclick = () => {
+    const pick = [...document.querySelectorAll("#sheetPanel input[data-id]:checked")].map(i => i.dataset.id);
+    for (const id of pick) { if (id.startsWith("PUSH|")) S.push.add(id.slice(5)); else { S.done.add(id); S.hl.add(id); } }
+    closeSheet(); if (pick.length) { changed(); toast(`Added ${pick.length} check${pick.length === 1 ? "" : "s"}`); } render();
   };
+};
+function openSheet(h) { $("#sheetPanel").innerHTML = h; $("#sheet").classList.add("on"); }
+function closeSheet() { $("#sheet").classList.remove("on"); }
+$("#sheet").onclick = e => { if (e.target.id === "sheet") closeSheet(); };
+
+// ------------------------------------------------------------------ start
+function askToken(msg) {
+  top_.innerHTML = `<div class="top"><div class="grow"><h1>Daily slip</h1><div class="sub">Check-in</div></div></div>`;
+  app.innerHTML = `${msg ? `<div class="banner">${esc(msg)}</div>` : ""}
+    <div class="hero"><div class="t">Paste your GitHub check-in key</div></div>
+    <p style="color:var(--muted);margin:0 4px 14px">You only do this once. It stays on this phone.</p>
+    <input type="password" id="tok" placeholder="github_pat_…" autocomplete="off">
+    <button class="btn" id="savetok">Save key</button>`;
+  $("#savetok").onclick = () => { const v = $("#tok").value.trim(); if (v) { store("slip_token", v); main(); } };
 }
 
 async function main() {
   if (!load("slip_token")) return askToken();
   const date = new URLSearchParams(location.search).get("date") || today();
-  app.className = "muted"; app.textContent = "Loading…";
   let r = await gh(`checkin/days/${date}.json`);
-  if (r.status === 401 || r.status === 403) return askToken("That key didn't work. It may have expired - make a new one.");
-  if (r.status === 404) { app.className = ""; app.innerHTML = `<h1>${esc(date)}</h1><p class="warn">No slip was printed for this day.</p>`; return; }
-  if (!r.ok) { app.className = ""; app.innerHTML = `<p class="warn">Couldn't reach GitHub (${r.status}). Try again in a minute.</p>`; return; }
-  const day = JSON.parse(b64decode((await r.json()).content));
-
-  let saved = null, sha = null;
+  if (r.status === 401 || r.status === 403) return askToken("That key didn't work. It may have expired. Make a new one.");
+  if (r.status === 404) { top_.innerHTML = `<div class="top"><div class="grow"><h1>${esc(shortDate(date))}</h1><div class="sub">No slip</div></div></div>`;
+    app.innerHTML = `<div class="center">No slip was printed for this day.</div>`; return; }
+  if (!r.ok) { app.innerHTML = `<div class="center">Couldn't reach GitHub (${r.status}). Pull down to try again.</div>`; return; }
+  S.day = JSON.parse(b64decode((await r.json()).content));
   r = await gh(`checkin/saved/${date}.json`);
-  if (r.ok) { const j = await r.json(); sha = j.sha; saved = JSON.parse(b64decode(j.content)); }
-  const done = new Set(saved ? saved.done : []);
-  const pushed = new Set(saved ? saved.push : []);
-  render(day, saved, done, pushed, sha);
-}
-
-function render(day, saved, done, pushed, sha, note) {
-  const shown = [];
-  const box = (it, right = "", cls = "") => {
-    shown.push(it.id);
-    return `<label><input type="checkbox" name="done" value="${esc(it.id)}"${done.has(it.id) ? " checked" : ""}>
-      <span>${esc(it.text)}</span><span class="right ${cls}">${esc(right)}</span></label>`;
-  };
-  let h = `<h1>${esc(day.title)}</h1><div class="muted">Day ${day.day_number}${saved ? " · checked in" : ""}</div>`;
-  if (note) h += `<p class="msg">${esc(note)}</p>`;
-  const un = day.unchecked.filter(d => d !== day.date).slice(-6);
-  if (un.length) h += `<p class="warn">Not checked in yet: ${un.map(d => `<a href="?date=${d}">${new Date(d + "T12:00").toLocaleDateString("en-US", {weekday: "short", month: "numeric", day: "numeric"})}</a>`).join(", ")}</p>`;
-  for (const c of day.classes) {
-    h += `<h2>B${esc(c.block)} ${esc(c.name)}</h2>`;
-    if (c.lesson) h += `<div class="lesson">${esc(c.lesson)}</div>`;
-    h += c.items.map(it => box(it)).join("");
-    if (c.carry.length) h += `<h3>Not done yet</h3>` + c.carry.map(it => box(it, it.from)).join("");
-    h += `<label class="push"><input type="checkbox" name="push" value="${esc(c.key)}"${pushed.has(c.key) ? " checked" : ""}>
-      <span>Didn't get to today's lesson - push the plan back a day</span></label>`;
+  if (r.ok) {
+    const j = await r.json(); S.sha = j.sha; const rec = JSON.parse(b64decode(j.content));
+    S.done = new Set(rec.done || []); S.push = new Set(rec.push || []); S.journal = rec.journal || "";
+    for (const id of S.done) if (id.startsWith("PUSH|")) { S.push.add(id.slice(5)); S.done.delete(id); }
   }
-  h += `<h2>Prep</h2>`;
-  let any = false;
-  for (const [name, list] of Object.entries(day.prep)) {
-    if (!list.length) continue;
-    any = true;
-    h += `<h3>${esc(name)}</h3>` + list.map(it => box(it, it.right, it.right === "late" ? "late" : "")).join("");
-  }
-  if (!any) h += `<p class="muted">Nothing to print, grade or buy.</p>`;
-  h += `<h2>Journal</h2><textarea id="journal" placeholder="How did today go?">${esc(saved ? saved.journal || "" : "")}</textarea>
-    <div class="bar"><button id="save">Save check-in</button></div>`;
-  app.className = ""; app.innerHTML = h;
-
-  document.getElementById("save").onclick = async (e) => {
-    e.target.disabled = true; e.target.textContent = "Saving…";
-    const rec = {
-      date: day.date,
-      shown,
-      done: [...document.querySelectorAll('input[name=done]:checked')].map(x => x.value),
-      keys: day.classes.map(c => c.key),
-      push: [...document.querySelectorAll('input[name=push]:checked')].map(x => x.value),
-      journal: document.getElementById("journal").value,
-      saved_at: new Date().toISOString(),
-    };
-    const body = {message: `Check-in ${day.date}`, content: b64encode(JSON.stringify(rec, null, 1) + "\n")};
-    if (sha) body.sha = sha;
-    const r = await gh(`checkin/saved/${day.date}.json`, {method: "PUT", body: JSON.stringify(body)});
-    if (r.ok) {
-      const j = await r.json();
-      render(day, rec, new Set(rec.done), new Set(rec.push), j.content.sha,
-             "Saved. Anything still unchecked stays on tomorrow's slip.");
-    } else if (r.status === 409) {
-      main();   // changed elsewhere - reload and try again
-    } else {
-      e.target.disabled = false; e.target.textContent = "Save check-in";
-      alert("Couldn't save (" + r.status + "). Check your signal and try again.");
-    }
-  };
+  render();
 }
-
 main();
 </script>
 </body>
