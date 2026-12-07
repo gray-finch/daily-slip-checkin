@@ -76,6 +76,15 @@
   input.vtext{width:100%;font:17px inherit;font-family:inherit;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-bottom:4px}
   .sheet h3{margin:14px 4px 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
   .btnrow{display:flex;gap:10px}.btnrow .btn{flex:1}
+  main#app{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  .submitbar{position:fixed;left:0;right:0;bottom:0;z-index:15;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
+  .submitbar button{width:100%;border:0;border-radius:14px;padding:15px;font:700 17px inherit;font-family:inherit;background:var(--accent);color:var(--accent-ink);box-shadow:0 4px 14px rgba(0,0,0,.18)}
+  .submitbar button.sent{background:#1f8a4c;color:#fff}
+  .submitbar button:disabled{opacity:.6}
+  .okmark{width:84px;height:84px;border-radius:50%;background:#1f8a4c;color:#fff;display:flex;align-items:center;justify-content:center;margin:6px auto 10px}
+  .okmark.bad{background:#c8261b}
+  .okmark svg{width:48px;height:48px}
+  .oksum{text-align:center}.oksum h2{margin:0 0 4px}.oksum p{margin:4px 0;color:var(--muted)}
   .toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(120px);background:var(--accent);color:var(--accent-ink);padding:10px 16px;border-radius:999px;font-size:14px;transition:transform .25s;z-index:30}
   .toast.on{transform:translateX(-50%) translateY(0)}
 </style>
@@ -113,7 +122,7 @@ async function gh(path, opts = {}) {
 
 // ------------------------------------------------------------------ state
 const S = {day: null, sha: null, done: new Set(), push: new Set(), journal: "", tab: null, saving: false, dirty: false, showDone: {}, hl: new Set(),
-           todos: [], voice: new Set(), inbox: [], toDelete: [], autoSeen: new Set()};
+           todos: [], voice: new Set(), inbox: [], toDelete: [], autoSeen: new Set(), submittedAt: null, editedSinceSubmit: false};
 
 function sections() {
   const out = [];
@@ -234,20 +243,20 @@ function toggle(r) {
 
 // ------------------------------------------------------------------ saving (automatic)
 let saveTimer = null;
-function changed() { S.dirty = true; setStatus("Not saved"); clearTimeout(saveTimer); saveTimer = setTimeout(save, 1200); }
+function changed() { S.dirty = true; setStatus("Not saved"); if (S.submittedAt && !S.editedSinceSubmit) { S.editedSinceSubmit = true; submitBar(); } clearTimeout(saveTimer); saveTimer = setTimeout(save, 1200); }
 function setStatus(t) { const e = $("#status"); if (e) e.textContent = t; }
 async function save(retry = true) {
   if (S.saving) { clearTimeout(saveTimer); saveTimer = setTimeout(save, 800); return; }
   S.saving = true; S.dirty = false; setStatus("Saving…");
   const ids = allIds();
   const rec = {date: S.day.date, shown: ids, done: ids.filter(i => S.done.has(i)), keys: S.day.classes.map(c => c.key),
-               push: [...S.push], journal: S.journal, todos: S.todos, voice: [...S.voice], auto_seen: [...S.autoSeen], saved_at: new Date().toISOString()};
+               push: [...S.push], journal: S.journal, todos: S.todos, voice: [...S.voice], auto_seen: [...S.autoSeen], submitted_at: S.submittedAt, saved_at: new Date().toISOString()};
   const body = {message: `Check-in ${S.day.date}`, content: b64encode(JSON.stringify(rec, null, 1) + "\n")};
   if (S.sha) body.sha = S.sha;
   try {
     const r = await gh(`checkin/saved/${S.day.date}.json`, {method: "PUT", body: JSON.stringify(body)});
     S.saving = false;
-    if (r.ok) { S.sha = (await r.json()).content.sha; setStatus(S.dirty ? "Not saved" : "Saved"); dropReviewed(); return; }
+    if (r.ok) { S.sha = (await r.json()).content.sha; setStatus(S.dirty ? "Not saved" : "Saved"); dropReviewed(); return true; }
     if ((r.status === 409 || r.status === 422) && retry) {
       const g = await gh(`checkin/saved/${S.day.date}.json`);
       S.sha = g.ok ? (await g.json()).sha : null; S.dirty = true; return save(false);
@@ -255,6 +264,38 @@ async function save(retry = true) {
     S.dirty = true; setStatus("Not saved"); toast("Couldn't save (" + r.status + "). Will retry.");
   } catch (e) { S.saving = false; S.dirty = true; setStatus("Offline"); toast("No connection. Will retry."); }
   clearTimeout(saveTimer); saveTimer = setTimeout(save, 8000);
+  return false;
+}
+
+// ------------------------------------------------------------------ submit (explicit, with a receipt)
+function submitBar() {
+  let bar = $("#submitbar");
+  if (!bar) { bar = document.createElement("div"); bar.id = "submitbar"; bar.className = "submitbar"; document.body.appendChild(bar); }
+  const sent = S.submittedAt && !S.editedSinceSubmit;
+  const t = S.submittedAt ? new Date(S.submittedAt).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
+  bar.innerHTML = `<button id="submitBtn" class="${sent ? "sent" : ""}">${sent ? `✓ Submitted ${t}` : S.submittedAt ? "Submit changes" : "Submit check-in"}</button>`;
+  $("#submitBtn").onclick = submit;
+}
+async function submit() {
+  const btn = $("#submitBtn"); btn.disabled = true; btn.textContent = "Submitting…";
+  clearTimeout(saveTimer);
+  for (let i = 0; S.saving && i < 50; i++) await new Promise(r => setTimeout(r, 200));
+  const prev = S.submittedAt;
+  S.submittedAt = new Date().toISOString(); S.dirty = true;
+  const ok = await save();
+  if (!ok) S.submittedAt = prev; else S.editedSinceSubmit = false;
+  submitBar();
+  const ids = allIds(), done = ids.filter(i => S.done.has(i)).length;
+  const pushed = S.day.classes.filter(c => S.push.has(c.key)).map(c => "B" + c.block);
+  const at = new Date(S.submittedAt || Date.now()).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+  openSheet(ok ? `<div class="oksum"><div class="okmark">${ICON.check}</div><h2>Check-in submitted</h2>
+      <p>${esc(S.day.title)} · ${at}</p>
+      <p><b>${done} of ${ids.length}</b> items checked off${pushed.length ? ` · plan pushed: ${pushed.join(", ")}` : ""}${S.journal.trim() ? " · notes saved" : ""}</p>
+      <p>Tomorrow's slip will reflect this.</p></div><button class="btn" id="okClose">Done</button>`
+    : `<div class="oksum"><div class="okmark bad">!</div><h2>Not submitted</h2><p>Couldn't reach GitHub. Your checks are kept on this phone. Try again when you have a connection.</p></div>
+       <div class="btnrow"><button class="btn secondary" id="okClose">Close</button><button class="btn" id="okRetry">Try again</button></div>`);
+  $("#okClose").onclick = closeSheet;
+  if ($("#okRetry")) $("#okRetry").onclick = () => { closeSheet(); submit(); };
 }
 window.addEventListener("beforeunload", e => { if (S.dirty || S.saving) { e.preventDefault(); e.returnValue = ""; } });
 
@@ -664,8 +705,10 @@ async function main() {
     S.done = new Set(rec.done || []); S.push = new Set(rec.push || []); S.journal = rec.journal || "";
     for (const id of S.done) if (id.startsWith("PUSH|")) { S.push.add(id.slice(5)); S.done.delete(id); }
     S.todos = rec.todos || []; S.voice = new Set(rec.voice || []); S.autoSeen = new Set(rec.auto_seen || []);
+    S.submittedAt = rec.submitted_at || null;
   }
   render();
+  submitBar();
   loadInbox();
 }
 main();
