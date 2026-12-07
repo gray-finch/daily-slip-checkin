@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Stock to Size slip</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f1ec;--ink:#1b1d21;--soft:#5b5f66;--line:#dedad2;--gold:#e3b10a;--card:#fff}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+header{background:var(--gold);padding:calc(14px + env(safe-area-inset-top)) 18px 12px}
+header h1{margin:0;font:700 30px/1 "Barlow Condensed",sans-serif}
+header p{margin:4px 0 0;font-size:15px}
+main{max-width:620px;margin:0 auto;padding:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+label{display:block;font-weight:600;font-size:14px}
+input,select,button{font:inherit;color:inherit}
+input,select{width:100%;margin-top:4px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:18px}
+input.bad{border-color:#c8261b}
+.row2{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:10px}
+.hint{color:var(--soft);font-size:13px;margin:6px 2px 0}
+.btn{display:block;width:100%;margin-top:14px;padding:15px;border:0;border-radius:12px;background:var(--ink);color:#fff;font-weight:700;font-size:18px}
+.btn:disabled{opacity:.5}
+.prev{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.prev canvas{width:100%;max-width:330px;height:auto;image-rendering:pixelated;box-shadow:0 1px 6px rgba(0,0,0,.15)}
+#err{color:#c8261b;font-size:14px;min-height:20px;margin-top:6px}
+#msg{text-align:center;font-weight:600;margin-top:10px;min-height:22px}
+.tok{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px}
+.tok p{margin:0 0 8px}
+</style>
+</head>
+<body>
+<header><h1>Stock to Size slip</h1><p>Finished size in, milling steps out on the receipt printer.</p></header>
+<main>
+  <div class="grid">
+    <label>Thickness<input id="t" inputmode="decimal" autocomplete="off" value="3/4"></label>
+    <label>Width<input id="w" inputmode="decimal" autocomplete="off" value="2"></label>
+    <label>Length<input id="l" inputmode="decimal" autocomplete="off" value="5"></label>
+  </div>
+  <div class="row2">
+    <label>How many<input id="q" inputmode="numeric" value="1"></label>
+    <label>Starting stock<select id="s"><option value="hw">4/4 hardwood (1")</option><option value="cx">2x lumber (1-1/2")</option></select></label>
+  </div>
+  <p class="hint">Inches: 3/4, 1-1/4, 1 1/4 or 0.75 all work. Length runs along the grain.</p>
+  <div id="err"></div>
+  <button class="btn" id="go" type="button">Print it</button>
+  <div id="msg"></div>
+  <div id="tokbox"></div>
+  <div class="prev"><canvas id="cv" width="576" height="400" aria-label="Receipt preview"></canvas></div>
+</main>
+<script>
+{
+// ---------------------------------------------------------------- milling rules (same as the Stock to Size tool)
+const C={maxW:4,over:1/16,minL:13,jointer:6,planerMax:20,sanderMax:36,miter:12,kerf:1/8,lenA:1,widA:1/4,stripOver:1/16,panelA:1/4,maxBlankL:36,push:6,outfeed:48,narrow:1/2,minT:1/4,maxThick:3,pass:1/16};
+const STOCK={hw:{t:1,bill:1,short:'4/4 shop hardwood',name:'4/4 skip-planed shop hardwood'},cx:{t:1.5,bill:1.5,short:'2x construction',name:'2x construction lumber'}};
+const up16=x=>Math.ceil(x*16-1e-9)/16, up4=x=>Math.ceil(x*4-1e-9)/4;
+const fmt=x=>{if(!isFinite(x))return'—';const n=Math.round(x*16);const w=Math.floor(n/16);let r=n%16,d=16;while(r&&r%2===0){r/=2;d/=2}const s=(w?w:'')+(w&&r?'-':'')+(r?r+'/'+d:'')+(n===0?'0':'');return(Math.abs(x-n/16)>.003?'≈':'')+s+'"'};
+const dec=x=>x.toFixed(3)+'"';
+const parse=v=>{let s=String(v||'').trim().toLowerCase().replace(/(inches|inch|in\.?|["”″])\s*$/,'').trim();const U={'¼':'1/4','½':'1/2','¾':'3/4','⅛':'1/8','⅜':'3/8','⅝':'5/8','⅞':'7/8'};s=s.replace(/[¼½¾⅛⅜⅝⅞]/g,c=>' '+U[c]).trim();let m;if((m=s.match(/^(\d+(?:\.\d+)?|\.\d+)$/)))return+m[1];if((m=s.match(/^(?:(\d+)\s*[-\s]\s*)?(\d+)\s*\/\s*(\d+)$/))){if(!+m[3])return NaN;return(m[1]?+m[1]:0)+ +m[2]/ +m[3]}return NaN};
+const S=(m,h,p,safe,sp)=>({m,h,p,safe:safe||[],sp});
+function arrange(L,W,q,maxW){
+  const alongMax=L>=C.minL?1:Math.max(1,Math.floor((C.maxBlankL-C.lenA+C.kerf)/(L+C.kerf)));
+  const acrossMax=Math.max(1,Math.floor((maxW-1/16)/(W+3/16)));
+  const blanks=Math.ceil(q/(alongMax*acrossMax)),p=Math.ceil(q/blanks);
+  const along=Math.min(alongMax,p),across=Math.ceil(p/along);
+  return{blanks,p,along,across,bL:up4(Math.max(C.minL,along*L+(along-1)*C.kerf+C.lenA)),bW:up16(across*(W+3/16)+1/16)};
+}
+function passes(from,to){return Math.max(0,Math.ceil((from-to)/C.pass-1e-6))}
+function getBlank(st,bW,bL,count,what,rough=true){return[
+  S('Lumber rack','Pick your board'+(count>1?'s':'')),
+  S('Miter saw',`Crosscut ${count>1?'each blank':'the blank'} to ${fmt(bL)}`+(count>1?` (${count})`:'')),
+  ...(rough?[S('Bandsaw',`Over ${fmt(C.jointer)} wide? Rough-rip to ${fmt(bW+1/4)}`)]:[])]}
+function lengthSteps(L,along,q,w){const tool=w>C.miter?'Track saw':'Miter saw';
+  return{h:'Final length',s:[S(tool,'Square one end'),S(tool,`Cut to ${fmt(L)}`+(along>1?`: stop block, ${along} per strip`:q>1?': use a stop block':''),'',[],L<1?'Parts under 1" long: instructor plan':null)]}}
+function plan(i){
+  const st=STOCK[i.stock];let{T,W,L,q}=i;const notes=[],flags=[];
+  if(T>W){[T,W]=[W,T];notes.push(`Thickness and width swapped: ${fmt(T)} thick, ${fmt(W)} wide.`)}
+  const maxT=st.t-C.over,thick=T>maxT+1e-6,wide=W>C.maxW+1e-6;
+  const P={T,W,L,q,st,notes,flags,phases:[],blanks:[],stop:null};
+  if(L>96)notes.push('Longer than 8 ft rack stock: check with the instructor.');
+  if(thick&&wide){Object.assign(P,{path:'stop',name:'Instructor plan',why:`${fmt(T)} thick and ${fmt(W)} wide needs a face glue-up and an edge glue-up.`});return P}
+  if(T>C.maxThick){Object.assign(P,{path:'stop',name:'Instructor plan',why:`${fmt(T)} thick is more than the 10" saw can cut in one pass.`});return P}
+  if(T<C.minT)flags.push('Under 1/4" thick: backer board on the planer.');
+  if(W<C.narrow)flags.push('Under 1/2" wide: thin-rip setup on the table saw.');
+  if(L<1)flags.push('Under 1" long: instructor plan for the last cut.');
+  const spT=T<C.minT?'Special setup: backer board':null,spW=W<C.narrow?'Special setup: thin rip':null;
+  if(!thick&&!wide){
+    const a=arrange(L,W,q,C.jointer),n=passes(st.t,T+C.over);
+    Object.assign(P,{path:'single',name:'Single board'});
+    P.blanks.push({n:a.blanks,t:st.t,w:a.bW,l:a.bL,makes:a.p>1?`${a.p} parts`:'1 part'});
+    P.phases=[{h:'Get your blank',s:getBlank(st,a.bW,a.bL,a.blanks)},
+      {h:'Final thickness',s:[S('Jointer','Joint one face flat'),S('Planer',`Plane to ${fmt(T+C.over)} (${dec(T+C.over)})`+(n?`, ~${n} pass${n>1?'es':''}`:''),'',[],spT),S('Wide belt',`Sand to ${fmt(T)} (${dec(T)})`)]},
+      {h:'Final width',s:[S('Jointer','Joint one edge'),S('Table saw',`Rip to ${fmt(W)}`+(a.across>1?`: ${a.across} strips, re-joint between`:'')+(W<=C.push?' (push stick)':''),'',[],spW)]},
+      lengthSteps(L,a.along,q,W)];
+    return P;
+  }
+  if(thick){
+    let n=2;const stack=k=>k*st.t-(k-1)*2/32;while(stack(n)-1/16<T+C.over)n++;
+    const a=arrange(L,W,q,C.jointer),th=stack(n),ps=passes(th-1/16,T+C.over);
+    Object.assign(P,{path:'face',name:`Face glue-up, ${n} layers`});
+    P.blanks.push({n:a.blanks*n,t:st.t,w:a.bW,l:a.bL,makes:`${n} layers per glue-up`});
+    P.phases=[{h:'Get your boards',s:getBlank(st,a.bW,a.bL,a.blanks*n)},
+      {h:'Glue faces',s:[S('Jointer','Joint the glue faces'),S('Glue bench','Glue + clamp, grain the same way')]},
+      {h:'Final thickness',s:[S('Jointer','Joint one face of the glue-up'),S('Planer',`Plane to ${fmt(T+C.over)} (${dec(T+C.over)}), ~${ps} pass${ps===1?'':'es'}`),S('Wide belt',`Sand to ${fmt(T)} (${dec(T)})`)]},
+      {h:'Final width',s:[S('Scraper','Scrape the squeeze-out'),S('Jointer','Joint one edge'),S('Table saw',`Rip to ${fmt(W)}`+(W<=C.push?' (push stick)':''),'',[],spW)]},
+      lengthSteps(L,a.along,q,W)];
+    return P;
+  }
+  const pw=W+C.panelA,ns=Math.ceil(pw/C.maxW-1e-9),s=up16(pw/ns),act=ns*s;
+  if(act>C.sanderMax){Object.assign(P,{path:'stop',name:'Instructor plan',why:`The panel would be ${fmt(act)} wide. Over 36" can't be planed or sanded here.`});return P}
+  const alongMax=L>=C.minL?1:Math.max(1,Math.floor((C.maxBlankL-C.lenA+C.kerf)/(L+C.kerf)));
+  const np=Math.ceil(q/alongMax),along=Math.ceil(q/np),PL=up4(Math.max(C.minL,along*L+(along-1)*C.kerf+C.lenA)),noPlane=act>C.planerMax;
+  Object.assign(P,{path:'panel',name:`Edge-glued panel, ${ns} strips`});
+  P.blanks.push({n:ns*np,t:st.t,w:s+1/4,l:PL,makes:`${ns} strips per panel`});
+  if(noPlane)notes.push('Over 20" wide: plane the strips before glue-up.');
+  const n=passes(st.t,T+C.over),ph=[{h:'Get your boards',s:getBlank(st,s+1/4,PL,ns*np,'',noPlane)}];
+  if(noPlane)ph.push({h:'Thickness strips first',s:[S('Jointer','Joint one face of each strip'),S('Planer',`Plane every strip to ${fmt(T+C.over)} (${dec(T+C.over)})`,'',[],spT)]});
+  ph.push({h:'Make the strips',s:[S('Jointer','Joint one edge'),S('Table saw',`Rip to ${fmt(s+C.stripOver)}`),S('Jointer',`Re-joint to ${fmt(s)} (${ns*np} strips)`)]},
+    {h:'Glue into a panel',s:[S('Glue bench','Alternate end grain, dry-clamp, glue, clamp')]},
+    {h:'Final thickness',s:[S('Scraper','Scrape the glue, both faces'),...(noPlane?[]:[S('Planer',`Plane to ${fmt(T+C.over)} (${dec(T+C.over)}), ~${n} pass${n===1?'':'es'}`,'',[],spT)]),S('Wide belt',`Sand to ${fmt(T)} (${dec(T)})`)]},
+    {h:'Final width',s:[S('Jointer','Joint one edge of the panel'),S('Table saw',`Rip to ${fmt(W)}`)]},
+    lengthSteps(L,along,q,W));
+  P.phases=ph;return P;
+}
+
+// ---------------------------------------------------------------- the receipt
+const $=id=>document.getElementById(id);
+const W=576,PAD=18;
+const FONT={title:'700 46px "Barlow Condensed"',size:'700 34px "Barlow Condensed"',sub:'600 24px Barlow',bar:'700 28px "Barlow Condensed"',step:'600 25px Barlow',small:'500 21px Barlow',mach:'700 25px Barlow'};
+function wrap(ctx,text,font,maxW){ctx.font=font;const out=[];let line='';for(const w of String(text).split(/\s+/)){const t=line?line+' '+w:w;if(ctx.measureText(t).width<=maxW||!line)line=t;else{out.push(line);line=w}}if(line)out.push(line);return out}
+function receipt(P){
+  // ops: [kind, ...] drawn twice (measure, then paint)
+  const ops=[];const add=(...a)=>ops.push(a);
+  add('text',fmt(P.T)+' × '+fmt(P.W)+' × '+fmt(P.L),FONT.size,PAD,40);
+  add('para',`Qty ${P.q} · ${P.st.short} · ${P.name}`,FONT.sub,PAD,34);
+  P.blanks.forEach(b=>add('text',`PULL ${b.n} × ${fmt(b.t)} × ${fmt(b.w)} × ${fmt(b.l)}`,FONT.size,PAD,42));
+  [...P.flags,...P.notes].forEach(f=>add('para','! '+f,FONT.small,PAD,28));
+  if(P.path==='stop'){add('bar','SEE THE INSTRUCTOR');add('para',P.why,FONT.step,PAD,32);return ops}
+  let k=0;
+  P.phases.forEach(ph=>{add('bar',ph.h.toUpperCase());ph.s.forEach(s=>{k++;add('step',k,s.m,s.h);if(s.sp)add('para','! '+s.sp,FONT.small,PAD+70,28)})});
+  return ops;
+}
+function paint(ctx,ops,draw){
+  let y=0;
+  if(draw){ctx.fillStyle='#000';ctx.fillRect(0,0,W,64);ctx.fillStyle='#fff';ctx.font=FONT.title;ctx.textBaseline='alphabetic';ctx.fillText('STOCK TO SIZE',PAD,50)}
+  y=76;
+  for(const o of ops){
+    if(o[0]==='text'){if(draw){ctx.fillStyle='#000';ctx.font=o[2];ctx.fillText(o[1],o[3],y+o[4]-10)}y+=o[4]}
+    else if(o[0]==='para'){for(const ln of wrap(ctx,o[1],o[2],W-o[3]-PAD)){if(draw){ctx.fillStyle='#000';ctx.font=o[2];ctx.fillText(ln,o[3],y+o[4]-8)}y+=o[4]}}
+    else if(o[0]==='bar'){y+=10;if(draw){ctx.fillStyle='#000';ctx.fillRect(0,y,W,38);ctx.fillStyle='#fff';ctx.font=FONT.bar;ctx.fillText(o[1],PAD,y+29)}y+=46}
+    else if(o[0]==='step'){
+      const x0=PAD+70,lines=wrap(ctx,o[3],FONT.step,W-x0-PAD);
+      if(draw){ctx.strokeStyle='#000';ctx.lineWidth=3;ctx.strokeRect(PAD+2,y+6,24,24);ctx.fillStyle='#000';ctx.font=FONT.mach;ctx.fillText(String(o[1]),PAD+36,y+28);
+        ctx.font=FONT.small;ctx.fillText(o[2],x0,y+24)}
+      y+=30;
+      for(const ln of lines){if(draw){ctx.font=FONT.step;ctx.fillText(ln,x0,y+24)}y+=30}
+      y+=6}
+  }
+  if(draw){ctx.fillStyle='#000';ctx.fillRect(0,y+8,W,3)}
+  return y+30;
+}
+function render(P){
+  const cv=$('cv'),ctx=cv.getContext('2d'),ops=receipt(P);
+  const h=paint(ctx,ops,false);cv.height=h;
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,h);paint(ctx,ops,true);
+  // pure black and white, so the printer gets crisp text
+  const im=ctx.getImageData(0,0,W,h),d=im.data;
+  for(let i=0;i<d.length;i+=4){const v=(d[i]+d[i+1]+d[i+2])/3<150?0:255;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255}
+  ctx.putImageData(im,0,0);
+}
+
+let cur=null;
+function update(){
+  const v={T:parse($('t').value),W:parse($('w').value),L:parse($('l').value),q:Math.round(+$('q').value),stock:$('s').value};
+  const bad=['t','w','l'].filter((k,i)=>!([v.T,v.W,v.L][i]>0));['t','w','l'].forEach(k=>$(k).classList.toggle('bad',bad.includes(k)));
+  const qbad=!(v.q>=1&&v.q<=200);$('q').classList.toggle('bad',qbad);
+  if(bad.length||qbad){$('err').textContent=qbad?'How many: a whole number from 1 to 200.':'Enter inches, like 3/4 or 1-1/4.';$('go').disabled=true;return}
+  $('err').textContent='';$('go').disabled=false;
+  try{localStorage.setItem('stockslip',JSON.stringify({t:$('t').value,w:$('w').value,l:$('l').value,q:$('q').value,s:$('s').value}))}catch(e){}
+  cur=plan(v);render(cur);
+}
+
+// ---------------------------------------------------------------- send to the print queue
+const API='https://api.github.com/repos/gray-finch/daily-slip/contents/';
+const tok=()=>{try{return localStorage.getItem('slip_token')}catch(e){return null}};
+function askToken(){$('tokbox').innerHTML='<div class="tok"><p>Paste the GitHub key you use on the check-in page (only needed once on this phone).</p><input id="tk" autocomplete="off"><button class="btn" id="tks" type="button">Save key</button></div>';
+  $('tks').onclick=()=>{const v=$('tk').value.trim();if(v){try{localStorage.setItem('slip_token',v)}catch(e){}$('tokbox').innerHTML='';send()}}}
+async function send(){
+  if(!cur)return;if(!tok())return askToken();
+  $('go').disabled=true;$('msg').textContent='Sending…';
+  const b64=$('cv').toDataURL('image/png').split(',')[1];
+  const stamp=new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
+  const name=`queue/${stamp}-stock-${[cur.T,cur.W,cur.L].map(x=>fmt(x).replace(/["≈]/g,'').replace('/','_')).join('x')}.png`;
+  try{
+    const r=await fetch(API+name,{method:'PUT',headers:{'Authorization':'Bearer '+tok(),'Accept':'application/vnd.github+json'},body:JSON.stringify({message:'Print: stock to size',content:b64})});
+    if(r.status===401||r.status===403){$('msg').textContent='The key was refused. Paste it again.';askToken()}
+    else $('msg').textContent=r.ok?'Sent. It prints in about a minute.':`Didn't send (GitHub said ${r.status}). Try again.`;
+  }catch(e){$('msg').textContent="Didn't send: no connection. Try again."}
+  $('go').disabled=false;
+}
+
+['t','w','l','q','s'].forEach(id=>$(id).addEventListener('input',()=>{$('msg').textContent='';update()}));
+$('go').addEventListener('click',send);
+try{const sv=JSON.parse(localStorage.getItem('stockslip')||'null');if(sv){$('t').value=sv.t;$('w').value=sv.w;$('l').value=sv.l;$('q').value=sv.q;$('s').value=sv.s}}catch(e){}
+Promise.all(['700 46px "Barlow Condensed"','600 25px Barlow','700 25px Barlow','500 21px Barlow'].map(f=>document.fonts.load(f))).catch(()=>{}).finally(update);
+}
+</script>
+</body>
+</html>
