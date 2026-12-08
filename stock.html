@@ -70,7 +70,7 @@ function plan(T,W,L,q,sand){
   const p={T,W,L,q,sand,flags:[],notes:[],proc:[]};
   if(T>W){[p.T,p.W]=[W,T];T=p.T;W=p.W;p.notes.push(`Thickness and width swapped: ${fmt(T)} thick, ${fmt(W)} wide.`)}
   if(T<3/8){p.thin=true;p.proc.push('D')}
-  if(T<=3/8){p.resaw=true;p.flags.push(['stop','Parts 3/8" thick or less are resawn on the bandsaw with the instructor, after the pieces are flattened and edged.'])}
+  if(T<=3/8){p.resaw=true;p.flags.push(['stop','Parts 3/8" thick or less are resawn with the instructor, after the pieces are flattened and edged.'])}
   if(T>7/8&&T<=15/16)p.flags.push(['warn',`${fmt(T)} from one board leaves almost nothing to flatten. Pick a flat board, or face glue two layers.`]);
   if(T>15/16){p.layers=Math.ceil(T/0.875-1e-9);p.proc.push('C')}
   if(W>5.5){if(p.layers)p.stop='This part needs a face glue-up and an edge-glued panel.';else{p.strips=Math.ceil((W+.25)/4);p.share=(W+.25)/p.strips;p.proc.push('B')}}
@@ -111,7 +111,7 @@ function steps(p,name){
   const sq=()=>add('Joint an edge','Face against the fence. Check 90° with a square. Mark the face and edge.');
   const crit=sand?` Critical thickness: plane to ${fmt(T+1/32,32)}, then wide belt to ${fmt(T)}.`:'';
   const fd=p.resaw?'smooth face down, sawn face up first':'flat face down first';
-  const resaw=()=>{sq();add('Resaw',`With the instructor: resaw each piece down the middle on the bandsaw, jointed face against the fence, jointed edge on the table. Each piece gives 2.`,true)};
+  const resaw=()=>{sq();add('Resaw',`With the instructor, who picks the tool: resaw each piece down the middle. Each piece gives 2.`,true)};
   const thick=w=>p.thin?(sand?`Plane ${w} to 3/8", ${fd}, flipping between passes. Then wide belt to ${fmt(T)}, light passes both faces.`:`Plane ${w} to ${fmt(T)} on a backer board with the instructor, flipping between passes.`):`Plane ${w} to ${fmt(T)}, ${fd}, flipping between passes.${crit}`;
   if(!p.layers)flat();
   if(p.resaw)resaw();
