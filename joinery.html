@@ -73,7 +73,7 @@ const SIZE='Within ±1/32" of every assigned size';
 const TASKS=[
 {id:'xlap',name:'Cross-Lap X Stand',
  goal:'Two strips, half-lapped in the middle on the dado stack, ends mitered at 45° so the X stands on its ends.',
- gen(){const T=pick(TS),W=pick(R(1.5,2.5,1/8)),L=pick(R(9,14,1/4));return{T,W,L,dep:T/2}},
+ gen(){const T=pick(TS),W=pick(R(1.5,2.25,1/8)),L=pick(R(Math.max(9.5,up4(6*W)),Math.min(14,Math.floor(8*W*4)/4),1/4));return{T,W,L,dep:T/2}},  // length 6-8x the width so the X stands well; 9-1/2" min keeps the rough blank 12"+
  key:d=>[d.T,d.W],
  sizes:d=>[['Thickness',d.T],['Width',d.W],['Length, each edge',d.L],['Lap depth',d.dep]],
  steps:d=>[
