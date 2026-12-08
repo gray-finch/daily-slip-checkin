@@ -108,9 +108,9 @@ const TASKS=[
  sizes:d=>[['Thickness',d.T],['Width',d.W],['Length',d.L],['Hole 1 from left end',d.x1],['Hole 2 from left end',d.x2],['Holes from back edge',d.y],['Hole diameter',d.d],['Hole depth',d.dep],['Round-over radius',d.r]],
  steps:d=>[
   ['Mill the blank',`${F(d.T)} × ${F(d.W)} × ${F(d.L)}. Mark the back edge and the left end.`],
-  ['Lay out',`Hole centers ${F(d.x1)} and ${F(d.x2)} from the left end, both ${F(d.y)} from the back edge. Dimple each center with an awl.`],
-  ['Set the drill press',`${F(d.d)} bit. Fence ${F(d.y)} from the bit's center, back edge on the fence. Depth stop at ${F(d.dep)}, proven in scrap with the caliper depth rod.`],
-  ['Drill',`Stop block so the bit lands on the ${F(d.x1)} mark. Drill, then reset the stop for the ${F(d.x2)} hole. Clear chips as you go.`],
+  ['Lay out',`Hole centers ${F(d.x1)} and ${F(d.x2)} from the left end, both ${F(d.y)} from the back edge. Square fine lines with a sharp pencil; dimple each crossing with an awl. Your layout sets where the holes land.`],
+  ['Set the drill press',`${F(d.d)} brad-point or Forstner bit. Depth stop at ${F(d.dep)}, proven in scrap with the caliper depth rod.`],
+  ['Drill','Power off: lower the bit so its center point drops into the dimple. Clamp the part to the table, raise the bit, then drill. Re-align and re-clamp for the second hole. Clear chips as you go.'],
   ['Set the router table',`${F(d.r)} round-over bit, bearing flush with the fence. Raise it until the cut blends into the face with no step. Test on scrap.`],
   ['Rout','Top face, all four edges. Ends first, then the long edges to clean up any tearout. Feed right to left, push block.']],
  rubric:d=>[['Stock size',SIZE],['Hole spots',`Centers within ±1/32" of ${F(d.x1)}, ${F(d.x2)} and ${F(d.y)}`],['Holes',`${F(d.d)} across, ${F(d.dep)} deep, flat bottoms, clean rims`],['Round-over',`Even ${F(d.r)} all around, no step, burn or chip-out`],CLEAN],
