@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Joinery task slips</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f1ec;--ink:#1b1d21;--soft:#5b5f66;--line:#dedad2;--gold:#e3b10a;--card:#fff}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+header{background:var(--gold);padding:calc(14px + env(safe-area-inset-top)) 18px 12px}
+header h1{margin:0;font:700 30px/1 "Barlow Condensed",sans-serif}
+header p{margin:4px 0 0;font-size:15px}
+main{max-width:620px;margin:0 auto;padding:14px}
+label{display:block;font-weight:600;font-size:14px}
+input,select,button{font:inherit;color:inherit}
+input,select{width:100%;margin-top:4px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:18px}
+input.bad{border-color:#c8261b}
+.row2{display:grid;grid-template-columns:2fr 1fr;gap:10px}
+.hint{color:var(--soft);font-size:13px;margin:6px 2px 0}
+.btn{display:block;width:100%;margin-top:14px;padding:15px;border:0;border-radius:12px;background:var(--ink);color:#fff;font-weight:700;font-size:18px}
+.btn.alt{background:var(--card);color:var(--ink);border:1px solid var(--line);margin-top:10px;padding:12px;font-size:16px}
+.btn:disabled{opacity:.5}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+.nav button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 16px;font-weight:700;font-size:18px}
+.nav button:disabled{opacity:.35}
+.nav span{font-weight:600}
+.prev{margin-top:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.prev canvas{width:100%;max-width:330px;height:auto;image-rendering:pixelated;box-shadow:0 1px 6px rgba(0,0,0,.15)}
+#err{color:#c8261b;font-size:14px;min-height:20px;margin-top:6px}
+#msg{text-align:center;font-weight:600;margin-top:10px;min-height:22px}
+.tok{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px}
+.tok p{margin:0 0 8px}
+</style>
+</head>
+<body>
+<header><h1>Joinery task slips</h1><p>Random sizes for each student, a rubric to turn in with the work.</p></header>
+<main>
+  <div class="row2">
+    <label>Task<select id="task"></select></label>
+    <label>How many<input id="n" inputmode="numeric" autocomplete="off" value="1"></label>
+  </div>
+  <p class="hint" id="about"></p>
+  <div id="err"></div>
+  <button class="btn" id="go" type="button">Print it</button>
+  <button class="btn alt" id="roll" type="button">New sizes</button>
+  <div id="msg"></div>
+  <div id="tokbox"></div>
+  <div class="nav"><button id="pv" type="button" aria-label="Previous slip">‹</button><span id="pos"></span><button id="nx" type="button" aria-label="Next slip">›</button></div>
+  <div class="prev"><canvas id="cv" width="576" height="400" aria-label="Receipt preview"></canvas></div>
+</main>
+<script>
+{
+// ---------------------------------------------------------------- numbers
+const fmt=(x,D=32)=>{if(!isFinite(x))return'—';const n=Math.round(x*D);const w=Math.floor(n/D);let r=n%D,d=D;while(r&&r%2===0){r/=2;d/=2}return(w?w:'')+(w&&r?'-':'')+(r?r+'/'+d:(w?'':'0'))+'"'};
+const F=fmt;
+const dec=x=>x.toFixed(3).replace(/^0\./,'.');
+const up4=x=>Math.ceil(x*4-1e-9)/4;                    // rough lengths to the next 1/4"
+const R=(a,b,s)=>{const o=[];for(let x=a;x<=b+1e-9;x+=s)o.push(Math.round(x*64)/64);return o};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const third=t=>Math.round(t/3*16)/16;
+const TS=[5/8,11/16,3/4,13/16,7/8];
+const CLEAN=['Clean + safe','No tearout or burns, pencil marks gone, safe setups the whole time'];
+const SIZE='Within ±1/32" of every assigned size';
+
+// ---------------------------------------------------------------- the tasks
+// Each task: gen() random sizes; key() = what drives the machine setups, kept
+// different for every slip in a batch; sizes/steps/rubric/draw for the receipt.
+const TASKS=[
+{id:'xlap',name:'Cross-Lap X Stand',
+ goal:'Two strips, half-lapped in the middle on the dado stack, ends mitered at 45° so the X stands on its ends.',
+ gen(){const T=pick(TS),W=pick(R(1.5,2.5,1/8)),L=pick(R(9,14,1/4));return{T,W,L,dep:T/2}},
+ key:d=>[d.T,d.W],
+ sizes:d=>[['Thickness',d.T],['Width',d.W],['Length, each edge',d.L],['Lap depth',d.dep]],
+ steps:d=>[
+  ['Mill 2 strips',`${F(d.T)} × ${F(d.W)}, each at least ${F(up4(d.L+d.W+1))} long. Mark face and edge.`],
+  ['Miter the ends',`Miter saw at 45°, cut long, trim on the miter trimmer. The ends are parallel: turn the strip end for end, same face up, to trim the second end. Each long edge measures ${F(d.L)}.`],
+  ['Lay out the lap',`Mark the middle of each long edge, ${F(d.L/2)} from either end. Square a line across the face from each mark. The lap is between the lines, ${F(d.W)} wide.`],
+  ['Set the dado',`Dado stack, depth ${F(d.dep)} (half the thickness). Test on scrap until two pieces lap flush.`],
+  ['Cut the laps','Sled, stop block at the first line. Cut, turn the strip end for end, cut again, clear the middle. Sneak up until the other strip presses in by hand. Both strips alike, same face up.'],
+  ['Assemble','Flip one strip over and press together. Faces flush, stands on its ends without rocking.']],
+ rubric:d=>[['Stock size',SIZE],['Miters',`45°, ends parallel, both edges ${F(d.L)}`],['Lap fit','Presses together by hand, no gaps at the shoulders'],['Flush + level','Faces flush, strips cross at 90°, stands without rocking'],CLEAN],
+ draw(d){
+  const {T,W,L}=d;
+  const strip={items:[{poly:[[d.L/2,0],[d.L/2+W,0],[d.L/2+W,W],[d.L/2,W]],hatch:1},{poly:[[0,W],[L,W],[L+W,0],[W,0]]}],
+   dims:[{a:[0,W],b:[L,W],side:'b',o:28,t:F(L)},{a:[L/2,0],b:[L/2+W,0],side:'t',o:26,t:'lap '+F(W)},{a:[L+W,0],b:[L+W,W],side:'r',o:14,t:F(W)}],
+   m:{l:8,r:84,t:48,b:60},maxH:120};
+  // standing X: strip rotated -45°, its mirror rotated +45°, both about the center (math y-up, then flipped)
+  const base=[[0,0],[L,0],[L+W,W],[W,W]],c=[(L+W)/2,W/2],k=Math.SQRT1_2;
+  const s1=base.map(([x,y])=>[x-c[0],y-c[1]]).map(([x,y])=>[k*(x+y),-k*(-x+y)]);
+  const s2=base.map(([x,y])=>[x-c[0],-(y-c[1])]).map(([x,y])=>[k*(x-y),-k*(x+y)]);
+  const ys=[...s1,...s2].map(p=>p[1]),fl=Math.max(...ys),xs=[...s1,...s2].map(p=>p[0]);
+  const X={items:[{poly:s2},{poly:s1,white:1},{line:[[Math.min(...xs)-1,fl],[Math.max(...xs)+1,fl]],lw:4}],
+   labels:[{at:[0,fl],t:'Stands on its ends',dy:30}],m:{l:8,r:8,t:6,b:40},maxH:170};
+  return[strip,X]}
+},
+{id:'endlap',name:'End-Lap Corner',
+ goal:'Two strips joined at a 90° corner with half laps cut on the dado stack.',
+ gen(){const T=pick(TS),W=pick(R(1.25,2.5,1/8)),L=pick(R(10,14,1/4)),L2=pick(R(6,9.5,1/4));return{T,W,L,L2,dep:T/2}},
+ key:d=>[d.T,d.W],
+ sizes:d=>[['Thickness',d.T],['Width',d.W],['Part A length',d.L],['Part B length',d.L2],['Lap depth',d.dep]],
+ steps:d=>[
+  ['Mill 2 strips',`${F(d.T)} × ${F(d.W)}. A about ${F(d.L+1)} long, B about ${F(d.L2+1)}.`],
+  ['Cut to length',`Square both ends. A to ${F(d.L)}, B to ${F(d.L2)}.`],
+  ['Lay out',`Each part: shoulder line ${F(d.W)} from one end, across the face. Depth line ${F(d.dep)} on both edges and the end. Lap on A's top face, B's bottom face. X the waste.`],
+  ['Set the dado',`Dado stack, depth ${F(d.dep)}. Test on scrap until two pieces lap flush.`],
+  ['Cut the laps',`Sled, stop block so the shoulder lands ${F(d.W)} from the end (set it with the other part). Cut the shoulder first, then clear to the end.`],
+  ['Assemble',`Dry fit. Faces flush, outside ${F(d.L)} × ${F(d.L2)}, 90° by the square.`]],
+ rubric:d=>[['Stock size',SIZE],['Shoulders','Tight and square across, no gaps'],['Flush','Faces flush on both sides'],['Square + size',`90° corner, outside ${F(d.L)} × ${F(d.L2)}`],CLEAN],
+ draw(d){const {W,L,L2}=d;return[{items:[{poly:[[0,W],[W,W],[W,L2],[0,L2]]},{poly:[[0,0],[L,0],[L,W],[0,W]]},{line:[[W,0],[W,W]],dash:1},
+   {poly:[[0,0],[W,0],[W,W],[0,W]],hatch:1}],
+  dims:[{a:[0,0],b:[L,0],side:'t',o:22,t:F(L)+' (A)'},{a:[0,0],b:[0,L2],side:'l',o:14,t:F(L2)+' (B)'},{a:[L,0],b:[L,W],side:'r',o:14,t:F(W)},{a:[0,L2],b:[W,L2],side:'b',o:24,t:F(W)}],
+  labels:[{at:[(W+L)/2,W/2],t:'A',dy:9},{at:[W/2,(W+L2)/2],t:'B',dy:9}],m:{l:110,r:84,t:44,b:46},maxH:220}]}
+},
+{id:'dado',name:'Housed Dado T',
+ goal:'An upright housed in a dado across the base. The dado width has to match the upright, so the stack gets built and shimmed to fit.',
+ gen(){const TA=pick(TS),W=pick(R(2,3,1/8)),L=pick(R(10,14,1/2)),TB=pick([1/2,9/16,5/8,11/16,3/4]),LB=pick(R(4,7,1/4));return{TA,W,L,TB,LB,dep:third(TA),D:pick(R(2.5,L-TB-2.5,1/4))}},
+ key:d=>[d.TB,d.D],
+ sizes:d=>[['Base thickness',d.TA],['Base length',d.L],['Width, both parts',d.W],['Upright thickness',d.TB],['Upright length',d.LB],['Dado from left end',d.D],['Dado depth',d.dep]],
+ steps:d=>[
+  ['Mill 2 parts',`Base ${F(d.TA)} × ${F(d.W)}, about ${F(d.L+1)} long. Upright ${F(d.TB)} × ${F(d.W)}, about ${F(d.LB+1)} long. Rip both at one fence setting.`],
+  ['Cut to length',`Square both ends. Base ${F(d.L)}, upright ${F(d.LB)}.`],
+  ['Lay out',`On the base: near wall ${F(d.D)} from the left end. Mark the far wall with the upright itself. Depth ${F(d.dep)} on both edges.`],
+  ['Set the dado',`Build the stack just under ${F(d.TB)}, then shim to width. Depth ${F(d.dep)}. Test on scrap until the upright slides in by hand.`],
+  ['Cut the dado',`Sled, stop block for the ${F(d.D)} wall. Check the cut against your layout before you let go of the setup.`],
+  ['Assemble','Dry fit. Upright seated full depth, 90° both ways.']],
+ rubric:d=>[['Stock size',SIZE],['Dado fit','Upright slides in by hand, no gaps either side'],['Depth + spot',`Depth ${F(d.dep)}, near wall ${F(d.D)} from the end`],['Square','Upright 90° both ways, fully seated'],CLEAN],
+ draw(d){const {TA,TB,L,LB,D,dep}=d;return[{items:[{poly:[[0,0],[D,0],[D,dep],[D+TB,dep],[D+TB,0],[L,0],[L,TA],[0,TA]]},{poly:[[D,dep-LB],[D+TB,dep-LB],[D+TB,dep],[D,dep]],hatch:1}],
+  dims:[{a:[D,dep-LB],b:[D+TB,dep-LB],side:'t',o:20,t:F(TB)},{a:[D+TB,dep-LB],b:[D+TB,dep],side:'r',o:14,t:F(LB)},{a:[L,0],b:[L,TA],side:'r',o:14,t:F(TA)},
+   {a:[0,TA],b:[D,TA],side:'b',o:24,t:F(D)},{a:[0,TA],b:[L,TA],side:'b',o:70,t:F(L)}],
+  labels:[{at:[D+TB/2,dep-LB/2],t:'',dy:0}],m:{l:14,r:84,t:44,b:96},maxH:200}]}
+},
+{id:'tg',name:'Tongue + Groove',
+ goal:'Two strips edge-joined with a centered groove and a matching tongue. Odd thicknesses make you center it by flipping, not by measuring.',
+ gen(){const T=pick(TS),W=pick(R(2,3,1/8)),L=pick(R(10,16,1/2)),g=T<=11/16?3/16:1/4,dep=pick([1/4,5/16,3/8,7/16]);return{T,W,L,g,dep,tl:dep-1/32}},
+ key:d=>[d.T,d.dep],
+ sizes:d=>[['Thickness',d.T],['Length',d.L],['A width (groove)',d.W],['B width (with tongue)',d.W+d.tl],['Groove width',d.g],['Groove depth',d.dep],['Joined width',2*d.W]],
+ steps:d=>[
+  ['Mill 2 strips',`${F(d.T)} thick, about ${F(d.L+1)} long. A ${F(d.W)} wide, B ${F(d.W+d.tl)} wide. Cut both to ${F(d.L)}.`],
+  ['Cut the groove',`Rip blade, height ${F(d.dep)}, fence near center. Cut, flip face for face, cut again: the groove stays centered. Nudge the fence until it is ${F(d.g)} wide. Prove it on same-thickness scrap first.`],
+  ['Set the tongue',`Dado stack in a sacrificial fence, ${F(d.tl)} exposed, height ${F((d.T-d.g)/2)}.`],
+  ['Cut the tongue',`Cut both faces of B's edge. Sneak up until the tongue slides into the groove by hand.`],
+  ['Assemble',`Dry fit. Shoulder closed full length, faces flush, ${F(2*d.W)} wide.`]],
+ rubric:d=>[['Stock size',SIZE],['Groove',`Centered, ${F(d.g)} wide, ${F(d.dep)} deep`],['Tongue fit','Slides in by hand, no rattle'],['Closed + flush',`No gap at the shoulder, faces flush, ${F(2*d.W)} wide`],CLEAN],
+ draw(d){const {T,W,g,dep,tl}=d,a=(T-g)/2,b=(T+g)/2,s=.5,x0=W+s+tl;return[{items:[
+   {poly:[[0,0],[W,0],[W,a],[W-dep,a],[W-dep,b],[W,b],[W,T],[0,T]]},
+   {poly:[[x0,0],[x0+W,0],[x0+W,T],[x0,T],[x0,b],[x0-tl,b],[x0-tl,a],[x0,a]]}],
+  dims:[{a:[0,0],b:[W,0],side:'t',o:20,t:F(W)},{a:[x0,0],b:[x0+W,0],side:'t',o:20,t:F(W)},{a:[0,0],b:[0,T],side:'l',o:14,t:F(T)}],
+  labels:[{at:[W/2,T],t:'A · groove',dy:30},{at:[x0+W/2,T],t:'B · tongue',dy:30}],m:{l:84,r:8,t:44,b:40},maxH:120}]}
+},
+{id:'spline',name:'Splined Miter Corner',
+ goal:'A mitered box corner, glued and then locked with splines cut in the spline jig.',
+ gen(){const T=pick([5/8,11/16,3/4]),W=pick(R(1.75,3,1/8)),L=pick(R(6,10,1/4)),two=W>=2.25;return{T,W,L,two,s:two?pick([3/8,7/16,1/2]):W/2}},
+ key:d=>[d.W,d.s],
+ sizes:d=>[['Thickness',d.T],['Height',d.W],['Length, each (long point)',d.L],[d.two?'Splines from each edge':'Spline from bottom edge',d.s]],
+ steps:d=>[
+  ['Mill 2 parts',`${F(d.T)} × ${F(d.W)}, each about ${F(d.L+2)} long.`],
+  ['Miter one end','Stand it on edge, face on the fence. Miter saw at 45°, cut long, then trim on the miter trimmer.'],
+  ['Cut to length',`Square the other end, ${F(d.L)} from the long point on the outside face. Stop block so both match.`],
+  ['Glue the corner','Tape across the outside, glue the miters, fold to 90°. Check with a square. Overnight.'],
+  ['Cut the slots',d.two?`Spline jig, corner down. Slots ${F(d.s)} from the top edge and from the bottom edge.`:`Spline jig, corner down. One slot ${F(d.s)} from the bottom edge (centered).`],
+  ['Splines','Glue in 1/8" contrasting spline stock, grain across the joint. Next day: flush-cut and sand.']],
+ rubric:d=>[['Stock size',SIZE],['Miter','Closed inside and out, 90° corner'],['Length',`Both ${F(d.L)} from the long point, edges line up`],['Splines',`Tight, full depth, ${F(d.s)} from the edge${d.two?'s':''}, flush`],CLEAN],
+ draw(d){const {T,W,L,s,two}=d,k=T*.95,h=1/32;
+  const top={items:[{poly:[[0,0],[L,0],[L,T],[T,T]]},{poly:[[0,0],[T,T],[T,L],[0,L]]}],
+   dims:[{a:[0,0],b:[L,0],side:'t',o:20,t:F(L)},{a:[0,0],b:[0,L],side:'l',o:14,t:F(L)}],
+   labels:[{at:[L*.62,T],t:'Top view',dy:34}],m:{l:84,r:8,t:44,b:8},maxH:150};
+  const sp=y=>({poly:[[0,y-h],[k,y-h],[k,y+h],[0,y+h]],fill:1});
+  const face={items:[{poly:[[0,0],[L,0],[L,W],[0,W]]},sp(W-s),...(two?[sp(s)]:[])],
+   dims:[{a:[0,W-s],b:[0,W],side:'l',o:14,t:F(s)},{a:[L,0],b:[L,W],side:'r',o:14,t:F(W)}],
+   labels:[{at:[L/2,W/2],t:'Outside face',dy:9}],m:{l:84,r:84,t:16,b:14},maxH:120};
+  return[top,face]}
+}];
+
+// ---------------------------------------------------------------- batch: every slip gets its own setup
+function batch(task,n){
+  const out=[],used=new Set(),seen=new Set();
+  for(let i=0;i<n;i++){
+    const t=task==='mix'?TASKS[i%TASKS.length]:TASKS.find(x=>x.id===task);
+    let d,best=null;
+    for(let tries=0;tries<400;tries++){
+      d=t.gen();const k=t.id+':'+t.key(d).join('|'),full=t.id+':'+JSON.stringify(d);
+      if(!used.has(k)){used.add(k);seen.add(full);best=d;break}
+      if(!best&&!seen.has(full))best=d;
+    }
+    seen.add(t.id+':'+JSON.stringify(best));
+    out.push({t,d:best});
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- the receipt
+const $=id=>document.getElementById(id);
+const W=576,PAD=18;
+const FONT={title:'700 46px "Barlow Condensed"',name:'700 38px "Barlow Condensed"',sub:'600 24px Barlow',bar:'700 28px "Barlow Condensed"',
+ lab:'600 24px Barlow',mach:'700 25px Barlow',body:'500 23px Barlow',small:'500 21px Barlow',dim:'600 22px Barlow',big:'700 34px "Barlow Condensed"'};
+function wrap(ctx,text,font,maxW){ctx.font=font;const out=[];let line='';for(const w of String(text).split(/\s+/)){const t=line?line+' '+w:w;if(ctx.measureText(t).width<=maxW||!line)line=t;else{out.push(line);line=w}}if(line)out.push(line);return out}
+
+// a drawing in inches, scaled into the slip width
+function drawing(ctx,sp,y0,draw){
+  const pts=[];sp.items.forEach(it=>(it.poly||it.line).forEach(p=>pts.push(p)));
+  const mnx=Math.min(...pts.map(p=>p[0])),mxx=Math.max(...pts.map(p=>p[0])),mny=Math.min(...pts.map(p=>p[1])),mxy=Math.max(...pts.map(p=>p[1]));
+  const m=sp.m,AW=W-2*PAD-m.l-m.r,bw=mxx-mnx||1,bh=mxy-mny||1,s=Math.min(AW/bw,sp.maxH/bh);
+  const ox=PAD+m.l+(AW-bw*s)/2,oy=y0+m.t;
+  const X=x=>ox+(x-mnx)*s,Y=y=>oy+(y-mny)*s,H=m.t+bh*s+m.b;
+  if(!draw)return H;
+  ctx.save();ctx.strokeStyle='#000';ctx.fillStyle='#000';ctx.lineJoin='round';
+  for(const it of sp.items){
+    const P=(it.poly||it.line).map(([x,y])=>[X(x),Y(y)]);
+    ctx.beginPath();P.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));if(it.poly)ctx.closePath();
+    if(it.white){ctx.fillStyle='#fff';ctx.fill();ctx.fillStyle='#000'}
+    if(it.fill)ctx.fill();
+    if(it.hatch){ctx.save();ctx.clip();ctx.lineWidth=2;ctx.beginPath();const x0=Math.min(...P.map(p=>p[0])),x1=Math.max(...P.map(p=>p[0])),y1=Math.min(...P.map(p=>p[1])),y2=Math.max(...P.map(p=>p[1]));
+      for(let x=x0-(y2-y1);x<x1;x+=10){ctx.moveTo(x,y2);ctx.lineTo(x+(y2-y1),y1)}ctx.stroke();ctx.restore();
+      ctx.beginPath();P.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath()}
+    ctx.setLineDash(it.dash?[8,6]:[]);ctx.lineWidth=it.lw||(it.dash?2:3);ctx.stroke();ctx.setLineDash([]);
+  }
+  ctx.font=FONT.dim;ctx.lineWidth=2;
+  const arrow=(x,y,dx,dy)=>{ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx*10-dy*5,y+dy*10+dx*5);ctx.lineTo(x+dx*10+dy*5,y+dy*10-dx*5);ctx.closePath();ctx.fill()};
+  for(const dm of sp.dims||[]){
+    const ax=X(dm.a[0]),ay=Y(dm.a[1]),bx=X(dm.b[0]),by=Y(dm.b[1]);
+    ctx.beginPath();
+    if(dm.side==='t'||dm.side==='b'){
+      const yl=dm.side==='b'?Math.max(ay,by)+dm.o:Math.min(ay,by)-dm.o;
+      ctx.moveTo(ax,ay+(dm.side==='b'?4:-4));ctx.lineTo(ax,yl+(dm.side==='b'?6:-6));ctx.moveTo(bx,by+(dm.side==='b'?4:-4));ctx.lineTo(bx,yl+(dm.side==='b'?6:-6));
+      ctx.moveTo(ax,yl);ctx.lineTo(bx,yl);ctx.stroke();arrow(ax,yl,1,0);arrow(bx,yl,-1,0);
+      const tw=ctx.measureText(dm.t).width,mx=Math.min(Math.max((ax+bx)/2,PAD+tw/2),W-PAD-tw/2);
+      ctx.textAlign='center';ctx.fillText(dm.t,mx,dm.side==='b'?yl+24:yl-7);
+    }else{
+      const xl=dm.side==='r'?Math.max(ax,bx)+dm.o:Math.min(ax,bx)-dm.o;
+      ctx.moveTo(ax+(dm.side==='r'?4:-4),ay);ctx.lineTo(xl+(dm.side==='r'?6:-6),ay);ctx.moveTo(bx+(dm.side==='r'?4:-4),by);ctx.lineTo(xl+(dm.side==='r'?6:-6),by);
+      ctx.moveTo(xl,ay);ctx.lineTo(xl,by);ctx.stroke();arrow(xl,ay,0,1);arrow(xl,by,0,-1);
+      ctx.textAlign=dm.side==='r'?'left':'right';ctx.fillText(dm.t,dm.side==='r'?xl+8:xl-8,(ay+by)/2+8);
+    }
+  }
+  ctx.font=FONT.lab;ctx.textAlign='center';
+  for(const lb of sp.labels||[])if(lb.t){const x=X(lb.at[0]),y=Y(lb.at[1])+(lb.dy||0),tw=ctx.measureText(lb.t).width;ctx.fillStyle='#fff';ctx.fillRect(x-tw/2-4,y-20,tw+8,26);ctx.fillStyle='#000';ctx.fillText(lb.t,x,y)}
+  ctx.restore();ctx.textAlign='left';
+  return H;
+}
+
+function ops(slip,i,n){
+  const {t,d}=slip,o=[];const add=(...a)=>o.push(a);
+  add('head',t.name,n>1?`${i+1}/${n}`:'');
+  add('blank','Name',W-2*PAD);
+  add('blank2');
+  add('para',t.goal,FONT.body,30);
+  t.draw(d).forEach(sp=>add('draw',sp));
+  add('bar','YOUR SIZES','Measured');
+  t.sizes(d).forEach(([lab,v])=>add('size',lab,v));
+  add('bar','STEPS');
+  t.steps(d).forEach(([st,tx],k)=>add('step',k+1,st,tx));
+  add('bar','RUBRIC');
+  add('para','4 on target · 3 small miss · 2 visible miss · 1 redo',FONT.small,28);
+  t.rubric(d).forEach(([c,desc])=>add('rub',c,desc));
+  add('total');
+  return o;
+}
+
+function paint(ctx,list,draw){
+  let y=0;const ink=()=>{ctx.fillStyle='#000';ctx.strokeStyle='#000'};
+  for(const o of list){
+    const k=o[0];ink();ctx.textAlign='left';
+    if(k==='head'){
+      if(draw){ctx.fillRect(0,0,W,64);ctx.fillStyle='#fff';ctx.font=FONT.title;ctx.fillText('SKILL TASK',PAD,50);if(o[2]){ctx.textAlign='right';ctx.font=FONT.big;ctx.fillText(o[2],W-PAD,46)}ink();ctx.textAlign='left';ctx.font=FONT.name;ctx.fillText(o[1],PAD,112)}
+      y=128;
+    }else if(k==='blank'){
+      if(draw){ctx.font=FONT.lab;ctx.fillText('Name',PAD,y+30);ctx.fillRect(PAD+70,y+34,W-2*PAD-70,2)}y+=46}
+    else if(k==='blank2'){
+      if(draw){ctx.font=FONT.lab;ctx.fillText('Block',PAD,y+30);ctx.fillRect(PAD+66,y+34,90,2);ctx.fillText('Date',PAD+180,y+30);ctx.fillRect(PAD+236,y+34,W-2*PAD-236,2)}y+=56}
+    else if(k==='para'){for(const ln of wrap(ctx,o[1],o[2],W-2*PAD)){if(draw){ctx.font=o[2];ctx.fillText(ln,PAD,y+o[3]-8)}y+=o[3]}y+=4}
+    else if(k==='draw'){y+=drawing(ctx,o[1],y,draw)}
+    else if(k==='bar'){y+=12;if(draw){ctx.fillRect(0,y,W,38);ctx.fillStyle='#fff';ctx.font=FONT.bar;ctx.fillText(o[1],PAD,y+29);if(o[2]){ctx.textAlign='right';ctx.fillText(o[2],W-PAD,y+29)}}y+=48}
+    else if(k==='size'){
+      const bx=W-PAD-128,txt=`${F(o[2])} (${dec(o[2])})`;
+      if(draw){ctx.font=FONT.small;ctx.fillText(o[1],PAD,y+16);ctx.font=FONT.mach;ctx.fillText(txt,PAD,y+44);ctx.lineWidth=2;ctx.strokeRect(bx,y+4,128,46)}
+      y+=58}
+    else if(k==='step'){
+      const x0=PAD+42,lines=wrap(ctx,o[3],FONT.body,W-x0-PAD);
+      if(draw){ctx.lineWidth=3;ctx.strokeRect(PAD+2,y+6,24,24);ctx.font=FONT.mach;ctx.fillText(o[1]+'. '+o[2],x0,y+26)}
+      y+=32;for(const ln of lines){if(draw){ctx.font=FONT.body;ctx.fillText(ln,x0,y+22)}y+=28}y+=8}
+    else if(k==='rub'){
+      const x1=W-PAD-92,lines=wrap(ctx,o[2],FONT.small,x1-PAD-12);
+      if(draw){ctx.font=FONT.mach;ctx.fillText(o[1],PAD,y+26);ctx.font=FONT.big;ctx.textAlign='right';ctx.fillText('__ /4',W-PAD,y+36);ctx.textAlign='left'}
+      y+=32;for(const ln of lines){if(draw){ctx.font=FONT.small;ctx.fillText(ln,PAD,y+20)}y+=26}
+      if(draw){ctx.fillRect(PAD,y+6,W-2*PAD,1)}y+=14}
+    else if(k==='total'){
+      y+=6;if(draw){ctx.lineWidth=3;ctx.strokeRect(PAD,y,W-2*PAD,60);ctx.font=FONT.big;ctx.fillText('TOTAL',PAD+14,y+42);ctx.textAlign='right';ctx.fillText('____ /20',W-PAD-14,y+42);ctx.textAlign='left'}y+=78}
+  }
+  if(draw){ctx.fillRect(0,y,W,3)}
+  return y+24;
+}
+
+function render(cv,slip,i,n){
+  const ctx=cv.getContext('2d'),list=ops(slip,i,n);
+  const h=paint(ctx,list,false);cv.width=W;cv.height=h;
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,h);paint(ctx,list,true);
+  const im=ctx.getImageData(0,0,W,h),dd=im.data;                    // pure black and white for crisp thermal print
+  for(let j=0;j<dd.length;j+=4){const v=(dd[j]+dd[j+1]+dd[j+2])/3<150?0:255;dd[j]=dd[j+1]=dd[j+2]=v;dd[j+3]=255}
+  ctx.putImageData(im,0,0);
+}
+
+// ---------------------------------------------------------------- page
+let slips=[],at=0;
+$('task').innerHTML=TASKS.map(t=>`<option value="${t.id}">${t.name}</option>`).join('')+'<option value="mix">Mix: rotate all five</option>';
+function count(){const n=Math.round(+$('n').value);return n>=1&&n<=40?n:null}
+function show(){
+  const n=slips.length;if(!n)return;at=Math.max(0,Math.min(at,n-1));
+  render($('cv'),slips[at],at,n);
+  $('pos').textContent=n>1?`Slip ${at+1} of ${n}`:'Preview';$('pv').disabled=at===0;$('nx').disabled=at>=n-1;
+  $('go').textContent=n>1?`Print ${n} slips`:'Print it';
+}
+function roll(){
+  const n=count(),task=$('task').value;$('n').classList.toggle('bad',!n);
+  if(!n){$('err').textContent='How many: a whole number from 1 to 40.';$('go').disabled=true;return}
+  $('err').textContent='';$('go').disabled=false;$('msg').textContent='';
+  const t=TASKS.find(x=>x.id===task);
+  $('about').textContent=task==='mix'?'Slips rotate through all five tasks.':'Each slip in a batch gets its own setup sizes, so no two students share a setup.';
+  try{localStorage.setItem('joineryslip',JSON.stringify({task,n:$('n').value}))}catch(e){}
+  slips=batch(task,n);at=0;show();
+}
+
+// ---------------------------------------------------------------- send to the print queue
+const API='https://api.github.com/repos/gray-finch/daily-slip/contents/';
+const tok=()=>{try{return localStorage.getItem('slip_token')}catch(e){return null}};
+function askToken(){$('tokbox').innerHTML='<div class="tok"><p>Paste the GitHub key you use on the check-in page (only needed once on this phone).</p><input id="tk" autocomplete="off"><button class="btn" id="tks" type="button">Save key</button></div>';
+  $('tks').onclick=()=>{const v=$('tk').value.trim();if(v){try{localStorage.setItem('slip_token',v)}catch(e){}$('tokbox').innerHTML='';send()}}}
+async function send(){
+  if(!slips.length)return;if(!tok())return askToken();
+  $('go').disabled=$('roll').disabled=true;
+  const stamp=new Date().toISOString().replace(/[-:T]/g,'').slice(0,14),cv=document.createElement('canvas'),n=slips.length;let ok=0;
+  for(let i=0;i<n;i++){
+    $('msg').textContent=n>1?`Sending ${i+1} of ${n}…`:'Sending…';
+    render(cv,slips[i],i,n);
+    const b64=cv.toDataURL('image/png').split(',')[1];
+    const name=`queue/${stamp}-task-${String(i+1).padStart(2,'0')}-${slips[i].t.id}.png`;
+    try{
+      const r=await fetch(API+name,{method:'PUT',headers:{'Authorization':'Bearer '+tok(),'Accept':'application/vnd.github+json'},body:JSON.stringify({message:'Print: joinery task',content:b64})});
+      if(r.status===401||r.status===403){$('msg').textContent='The key was refused. Paste it again.';askToken();break}
+      if(!r.ok){$('msg').textContent=`Stopped at slip ${i+1} (GitHub said ${r.status}). ${ok} sent.`;break}
+      ok++;
+    }catch(e){$('msg').textContent=`No connection at slip ${i+1}. ${ok} sent.`;break}
+  }
+  if(ok===n)$('msg').textContent=n>1?`Sent all ${n}. They print over the next minute or two.`:'Sent. It prints in about a minute.';
+  $('go').disabled=$('roll').disabled=false;
+}
+
+$('task').addEventListener('change',roll);
+$('n').addEventListener('input',roll);
+$('roll').addEventListener('click',roll);
+$('pv').addEventListener('click',()=>{at--;show()});
+$('nx').addEventListener('click',()=>{at++;show()});
+$('go').addEventListener('click',send);
+try{const sv=JSON.parse(localStorage.getItem('joineryslip')||'null');if(sv){if([...$('task').options].some(o=>o.value===sv.task))$('task').value=sv.task;$('n').value=sv.n}}catch(e){}
+window.__slips={TASKS,batch,render,ops};
+Promise.all(Object.values(FONT).map(f=>document.fonts.load(f))).catch(()=>{}).finally(roll);
+}
+</script>
+</body>
+</html>
