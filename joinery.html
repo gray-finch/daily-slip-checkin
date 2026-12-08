@@ -126,7 +126,7 @@ const TASKS=[
   return[top,end]}
 },
 {id:'arc',name:'Bandsawn Arc',
- goal:'Lay out a fair curve through set points, cut it on the bandsaw, and sand right to the line on the disc sander.',
+ goal:'Lay out a fair curve through set points, cut it on the bandsaw, and sand right to the line on the upright belt sander.',
  gen(){const T=pick(TS),W=pick(R(2.5,3.5,1/8)),L=pick(R(10,16,1/2)),s=pick([1/2,5/8,3/4,7/8,1,1.25].filter(v=>v<=W-1.5)),E=W-s,
    Rad=(L*L/4+s*s)/(2*s),Q=E+s-(Rad-Math.sqrt(Rad*Rad-(L/4)*(L/4)));return{T,W,L,s,E,Q:Math.round(Q*32)/32}},
  key:d=>[d.s,d.L],
@@ -136,7 +136,7 @@ const TASKS=[
   ['Lay out',`Measure up from the bottom: ${F(d.E)} at each end, ${F(d.Q)} at ${F(d.L/4)} from each end. The curve touches the top edge at the center, ${F(d.L/2)}.`],
   ['Draw the curve','Bend a thin stick through all five marks and trace it with a sharp pencil.'],
   ['Bandsaw','Cut about 1/16" outside the line in one smooth pass. If you need to back out, shut the saw off first.'],
-  ['Sand to the line','Disc sander, down side of the disc, keep the part moving. Sand until the line just disappears.'],
+  ['Sand to the line','Upright belt sander, table square to the belt. Roll the curve across the belt with light pressure, keep it moving. Sand until the line just disappears.'],
   ['Check',`Measure the ends, quarters and center. Sight down the curve for flats or bumps.`]],
  rubric:d=>[['Stock size',SIZE],['Curve heights',`Ends ${F(d.E)}, quarters ${F(d.Q)}, center ${F(d.W)}, all ±1/32"`],['Fair curve','Smooth, no flats, bumps or saw marks'],['Square edge','Sanded edge 90° to the face, not rounded'],CLEAN],
  draw(d){const {W,L,s,E,Q}=d,Rad=(L*L/4+s*s)/(2*s),h=x=>E+s-(Rad-Math.sqrt(Rad*Rad-(x-L/2)**2));
