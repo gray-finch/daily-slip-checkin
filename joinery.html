@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Joinery task slips</title>
+<title>Skill Builders</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -38,7 +38,7 @@ input.bad{border-color:#c8261b}
 </style>
 </head>
 <body>
-<header><h1>Joinery task slips</h1><p>Random sizes for each student, a rubric to turn in with the work.</p></header>
+<header><h1>Skill Builders</h1><p>Random sizes for each student, a rubric to turn in with the work.</p></header>
 <main>
   <div class="row2">
     <label>Task<select id="task"></select></label>
@@ -283,6 +283,7 @@ function ops(slip,i,n){
   t.draw(d).forEach(sp=>add('draw',sp));
   add('bar','YOUR SIZES','Measured');
   t.sizes(d).forEach(([lab,v])=>add('size',lab,v));
+  add('note','Measure twice, cut once.');
   add('bar','STEPS');
   t.steps(d).forEach(([st,tx],k)=>add('step',k+1,st,tx));
   add('bar','RUBRIC');
@@ -297,7 +298,7 @@ function paint(ctx,list,draw){
   for(const o of list){
     const k=o[0];ink();ctx.textAlign='left';
     if(k==='head'){
-      if(draw){ctx.fillRect(0,0,W,64);ctx.fillStyle='#fff';ctx.font=FONT.title;ctx.fillText('SKILL TASK',PAD,50);if(o[2]){ctx.textAlign='right';ctx.font=FONT.big;ctx.fillText(o[2],W-PAD,46)}ink();ctx.textAlign='left';ctx.font=FONT.name;ctx.fillText(o[1],PAD,112)}
+      if(draw){ctx.fillRect(0,0,W,64);ctx.fillStyle='#fff';ctx.font=FONT.title;ctx.fillText('SKILL BUILDER',PAD,50);if(o[2]){ctx.textAlign='right';ctx.font=FONT.big;ctx.fillText(o[2],W-PAD,46)}ink();ctx.textAlign='left';ctx.font=FONT.name;ctx.fillText(o[1],PAD,112)}
       y=128;
     }else if(k==='blank'){
       if(draw){ctx.font=FONT.lab;ctx.fillText('Name',PAD,y+30);ctx.fillRect(PAD+70,y+34,W-2*PAD-70,2)}y+=46}
@@ -319,6 +320,7 @@ function paint(ctx,list,draw){
       if(draw){ctx.font=FONT.mach;ctx.fillText(o[1],PAD,y+26);ctx.font=FONT.big;ctx.textAlign='right';ctx.fillText('__ /4',W-PAD,y+36);ctx.textAlign='left'}
       y+=32;for(const ln of lines){if(draw){ctx.font=FONT.small;ctx.fillText(ln,PAD,y+20)}y+=26}
       if(draw){ctx.fillRect(PAD,y+6,W-2*PAD,1)}y+=14}
+    else if(k==='note'){y+=16;if(draw){ctx.lineWidth=3;ctx.strokeRect(PAD,y,W-2*PAD,52);ctx.font=FONT.big;ctx.textAlign='center';ctx.fillText(o[1],W/2,y+38);ctx.textAlign='left'}y+=56}
     else if(k==='total'){
       y+=6;if(draw){ctx.lineWidth=3;ctx.strokeRect(PAD,y,W-2*PAD,60);ctx.font=FONT.big;ctx.fillText('TOTAL',PAD+14,y+42);ctx.textAlign='right';ctx.fillText('____ /20',W-PAD-14,y+42);ctx.textAlign='left'}y+=78}
   }
