@@ -98,23 +98,52 @@ const TASKS=[
    labels:[{at:[0,fl],t:'Stands on its ends',dy:30}],m:{l:8,r:8,t:6,b:40},maxH:170};
   return[strip,X]}
 },
-{id:'endlap',name:'End-Lap Corner',
- goal:'Two strips joined at a 90° corner with half laps cut on the dado stack.',
- gen(){const T=pick(TS),W=pick(R(1.25,2.5,1/8)),L=pick(R(10,14,1/4)),L2=pick(R(6,9.5,1/4));return{T,W,L,L2,dep:T/2}},
- key:d=>[d.T,d.W],
- sizes:d=>[['Thickness',d.T],['Width',d.W],['Part A length',d.L],['Part B length',d.L2],['Lap depth',d.dep]],
+{id:'drill',name:'Drill + Round-Over Block',
+ goal:'Two stopped holes placed exactly on the drill press, then every top edge rounded over on the router table.',
+ gen(){for(;;){const T=pick([11/16,3/4,13/16,7/8]),W=pick(R(2,3,1/8)),L=pick(R(6,10,1/4)),d=pick([3/8,1/2,5/8,3/4]),r=pick([1/8,1/4,3/8]);
+   const m=d/2+r+1/4,ys=R(Math.ceil(m*16)/16,W-m,1/16),x1s=R(Math.max(1,Math.ceil(m*8)/8),2,1/8);if(!ys.length||!x1s.length)continue;
+   const x1=pick(x1s),x2s=R(x1+1.5,L-m,1/8);if(!x2s.length)continue;
+   return{T,W,L,d,r,y:pick(ys),x1,x2:pick(x2s),dep:pick([3/8,1/2,5/8].filter(v=>v<=T-3/16))}}},
+ key:d=>[d.y,d.x1,d.x2],
+ sizes:d=>[['Thickness',d.T],['Width',d.W],['Length',d.L],['Hole 1 from left end',d.x1],['Hole 2 from left end',d.x2],['Holes from back edge',d.y],['Hole diameter',d.d],['Hole depth',d.dep],['Round-over radius',d.r]],
  steps:d=>[
-  ['Mill 2 strips',`${F(d.T)} × ${F(d.W)}. A about ${F(d.L+1)} long, B about ${F(d.L2+1)}.`],
-  ['Cut to length',`Square both ends. A to ${F(d.L)}, B to ${F(d.L2)}.`],
-  ['Lay out',`Each part: shoulder line ${F(d.W)} from one end, across the face. Depth line ${F(d.dep)} on both edges and the end. Lap on A's top face, B's bottom face. X the waste.`],
-  ['Set the dado',`Dado stack, depth ${F(d.dep)}. Test on scrap until two pieces lap flush.`],
-  ['Cut the laps',`Sliding table, stop block on its fence so the shoulder lands ${F(d.W)} from the end (set it with the other part). Cut the shoulder first, then clear to the end.`],
-  ['Assemble',`Dry fit. Faces flush, outside ${F(d.L)} × ${F(d.L2)}, 90° by the square.`]],
- rubric:d=>[['Stock size',SIZE],['Shoulders','Tight and square across, no gaps'],['Flush','Faces flush on both sides'],['Square + size',`90° corner, outside ${F(d.L)} × ${F(d.L2)}`],CLEAN],
- draw(d){const {W,L,L2}=d;return[{items:[{poly:[[0,W],[W,W],[W,L2],[0,L2]]},{poly:[[0,0],[L,0],[L,W],[0,W]]},{line:[[W,0],[W,W]],dash:1},
-   {poly:[[0,0],[W,0],[W,W],[0,W]],hatch:1}],
-  dims:[{a:[0,0],b:[L,0],side:'t',o:22,t:F(L)+' (A)'},{a:[0,0],b:[0,L2],side:'l',o:14,t:F(L2)+' (B)'},{a:[L,0],b:[L,W],side:'r',o:14,t:F(W)},{a:[0,L2],b:[W,L2],side:'b',o:24,t:F(W)}],
-  labels:[{at:[(W+L)/2,W/2],t:'A',dy:9},{at:[W/2,(W+L2)/2],t:'B',dy:9}],m:{l:110,r:84,t:44,b:46},maxH:220}]}
+  ['Mill the blank',`${F(d.T)} × ${F(d.W)} × ${F(d.L)}. Mark the back edge and the left end.`],
+  ['Lay out',`Hole centers ${F(d.x1)} and ${F(d.x2)} from the left end, both ${F(d.y)} from the back edge. Dimple each center with an awl.`],
+  ['Set the drill press',`${F(d.d)} bit. Fence ${F(d.y)} from the bit's center, back edge on the fence. Depth stop at ${F(d.dep)}, proven in scrap with the caliper depth rod.`],
+  ['Drill',`Stop block so the bit lands on the ${F(d.x1)} mark. Drill, then reset the stop for the ${F(d.x2)} hole. Clear chips as you go.`],
+  ['Set the router table',`${F(d.r)} round-over bit, bearing flush with the fence. Raise it until the cut blends into the face with no step. Test on scrap.`],
+  ['Rout','Top face, all four edges. Ends first, then the long edges to clean up any tearout. Feed right to left, push block.']],
+ rubric:d=>[['Stock size',SIZE],['Hole spots',`Centers within ±1/32" of ${F(d.x1)}, ${F(d.x2)} and ${F(d.y)}`],['Holes',`${F(d.d)} across, ${F(d.dep)} deep, flat bottoms, clean rims`],['Round-over',`Even ${F(d.r)} all around, no step, burn or chip-out`],CLEAN],
+ draw(d){const {T,W,L,d:D,r,y,x1,x2,dep}=d,c=D/2;
+  const top={items:[{poly:[[0,0],[L,0],[L,W],[0,W]]},{poly:[[r,r],[L-r,r],[L-r,W-r],[r,W-r]],dash:1},{line:[[0,y],[L,y]],dash:1},{circle:[x1,y],r:c},{circle:[x2,y],r:c}],
+   dims:[{a:[0,0],b:[x1,0],side:'t',o:22,t:F(x1)},{a:[0,W],b:[x2,W],side:'b',o:26,t:F(x2)},{a:[L,0],b:[L,y],side:'r',o:14,t:F(y)},{a:[0,0],b:[0,W],side:'l',o:14,t:F(W)}],
+   labels:[{at:[L/2,W],t:'Top view · back edge at top',dy:88}],m:{l:84,r:84,t:44,b:100},maxH:210};
+  const arc=[];for(let i=0;i<=12;i++){const a=i/12*Math.PI/2;arc.push([r-r*Math.cos(a),r-r*Math.sin(a)])}
+  const arc2=[];for(let i=0;i<=12;i++){const a=i/12*Math.PI/2;arc2.push([W-r+r*Math.sin(a),r-r*Math.cos(a)])}
+  const end={items:[{poly:[...arc,...arc2,[W,T],[0,T]]},{poly:[[y-c,0],[y+c,0],[y+c,dep],[y-c,dep]],dash:1}],
+   dims:[{a:[0,0],b:[0,T],side:'l',o:14,t:F(T)}],
+   labels:[{at:[W/2,T],t:`End view · ${F(r)} round-over · holes ${F(dep)} deep`,dy:30}],m:{l:84,r:84,t:14,b:40},maxH:110};
+  return[top,end]}
+},
+{id:'arc',name:'Bandsawn Arc',
+ goal:'Lay out a fair curve through set points, cut it on the bandsaw, and sand right to the line on the disc sander.',
+ gen(){const T=pick(TS),W=pick(R(2.5,3.5,1/8)),L=pick(R(10,16,1/2)),s=pick([1/2,5/8,3/4,7/8,1,1.25].filter(v=>v<=W-1.5)),E=W-s,
+   Rad=(L*L/4+s*s)/(2*s),Q=E+s-(Rad-Math.sqrt(Rad*Rad-(L/4)*(L/4)));return{T,W,L,s,E,Q:Math.round(Q*32)/32}},
+ key:d=>[d.s,d.L],
+ sizes:d=>[['Thickness',d.T],['Length',d.L],['Width (center height)',d.W],['Height at the ends',d.E],[`Height ${F(d.L/4)} from each end`,d.Q]],
+ steps:d=>[
+  ['Mill the blank',`${F(d.T)} × ${F(d.W)} × ${F(d.L)}. The jointed edge is the bottom.`],
+  ['Lay out',`Measure up from the bottom: ${F(d.E)} at each end, ${F(d.Q)} at ${F(d.L/4)} from each end. The curve touches the top edge at the center, ${F(d.L/2)}.`],
+  ['Draw the curve','Bend a thin stick through all five marks and trace it with a sharp pencil.'],
+  ['Bandsaw','Cut about 1/16" outside the line in one smooth pass. If you need to back out, shut the saw off first.'],
+  ['Sand to the line','Disc sander, down side of the disc, keep the part moving. Sand until the line just disappears.'],
+  ['Check',`Measure the ends, quarters and center. Sight down the curve for flats or bumps.`]],
+ rubric:d=>[['Stock size',SIZE],['Curve heights',`Ends ${F(d.E)}, quarters ${F(d.Q)}, center ${F(d.W)}, all ±1/32"`],['Fair curve','Smooth, no flats, bumps or saw marks'],['Square edge','Sanded edge 90° to the face, not rounded'],CLEAN],
+ draw(d){const {W,L,s,E,Q}=d,Rad=(L*L/4+s*s)/(2*s),h=x=>E+s-(Rad-Math.sqrt(Rad*Rad-(x-L/2)**2));
+  const curve=[];for(let i=40;i>=0;i--){const x=L*i/40;curve.push([x,W-h(x)])}
+  return[{items:[{poly:[[0,W],[L,W],...curve]},{line:[[L/2,0],[L,0]],dash:1},{line:[[L/2,0],[L/2,W]],dash:1},{line:[[L/4,W-Q],[L/4,W]],dash:1},{line:[[3*L/4,W-Q],[3*L/4,W]],dash:1}],
+   dims:[{a:[0,W],b:[L,W],side:'b',o:28,t:F(L)},{a:[0,s],b:[0,W],side:'l',o:14,t:F(E)},{a:[L,0],b:[L,W],side:'r',o:14,t:F(W)}],
+   labels:[{at:[L/4,W-Q/2],t:F(Q),dy:8},{at:[3*L/4,W-Q/2],t:F(Q),dy:8}],m:{l:84,r:84,t:16,b:54},maxH:170}]}
 },
 {id:'dado',name:'Housed Dado T',
  goal:'An upright housed in a dado across the base. The dado width has to match the upright, so the stack gets built and shimmed to fit.',
@@ -202,7 +231,7 @@ function wrap(ctx,text,font,maxW){ctx.font=font;const out=[];let line='';for(con
 
 // a drawing in inches, scaled into the slip width
 function drawing(ctx,sp,y0,draw){
-  const pts=[];sp.items.forEach(it=>(it.poly||it.line).forEach(p=>pts.push(p)));
+  const pts=[];sp.items.forEach(it=>it.circle?pts.push([it.circle[0]-it.r,it.circle[1]-it.r],[it.circle[0]+it.r,it.circle[1]+it.r]):(it.poly||it.line).forEach(p=>pts.push(p)));
   const mnx=Math.min(...pts.map(p=>p[0])),mxx=Math.max(...pts.map(p=>p[0])),mny=Math.min(...pts.map(p=>p[1])),mxy=Math.max(...pts.map(p=>p[1]));
   const m=sp.m,AW=W-2*PAD-m.l-m.r,bw=mxx-mnx||1,bh=mxy-mny||1,s=Math.min(AW/bw,sp.maxH/bh);
   const ox=PAD+m.l+(AW-bw*s)/2,oy=y0+m.t;
@@ -210,6 +239,8 @@ function drawing(ctx,sp,y0,draw){
   if(!draw)return H;
   ctx.save();ctx.strokeStyle='#000';ctx.fillStyle='#000';ctx.lineJoin='round';
   for(const it of sp.items){
+    if(it.circle){ctx.beginPath();ctx.arc(X(it.circle[0]),Y(it.circle[1]),it.r*s,0,2*Math.PI);ctx.lineWidth=3;ctx.setLineDash(it.dash?[8,6]:[]);ctx.stroke();ctx.setLineDash([]);
+      ctx.beginPath();ctx.lineWidth=2;const cx=X(it.circle[0]),cy=Y(it.circle[1]);ctx.moveTo(cx-6,cy);ctx.lineTo(cx+6,cy);ctx.moveTo(cx,cy-6);ctx.lineTo(cx,cy+6);ctx.stroke();continue}
     const P=(it.poly||it.line).map(([x,y])=>[X(x),Y(y)]);
     ctx.beginPath();P.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));if(it.poly)ctx.closePath();
     if(it.white){ctx.fillStyle='#fff';ctx.fill();ctx.fillStyle='#000'}
@@ -306,7 +337,7 @@ function render(cv,slip,i,n){
 
 // ---------------------------------------------------------------- page
 let slips=[],at=0;
-$('task').innerHTML=TASKS.map(t=>`<option value="${t.id}">${t.name}</option>`).join('')+'<option value="mix">Mix: rotate all five</option>';
+$('task').innerHTML=TASKS.map(t=>`<option value="${t.id}">${t.name}</option>`).join('')+`<option value="mix">Mix: rotate all ${TASKS.length}</option>`;
 function count(){const n=Math.round(+$('n').value);return n>=1&&n<=40?n:null}
 function show(){
   const n=slips.length;if(!n)return;at=Math.max(0,Math.min(at,n-1));
@@ -319,7 +350,7 @@ function roll(){
   if(!n){$('err').textContent='How many: a whole number from 1 to 40.';$('go').disabled=true;return}
   $('err').textContent='';$('go').disabled=false;$('msg').textContent='';
   const t=TASKS.find(x=>x.id===task);
-  $('about').textContent=task==='mix'?'Slips rotate through all five tasks.':'Each slip in a batch gets its own setup sizes, so no two students share a setup.';
+  $('about').textContent=task==='mix'?`Slips rotate through all ${TASKS.length} tasks.`:'Each slip in a batch gets its own setup sizes, so no two students share a setup.';
   try{localStorage.setItem('joineryslip',JSON.stringify({task,n:$('n').value}))}catch(e){}
   slips=batch(task,n);at=0;show();
 }
