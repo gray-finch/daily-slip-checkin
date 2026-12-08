@@ -46,7 +46,6 @@ input.bad{border-color:#c8261b}
     <label>How many<input id="q" inputmode="numeric" value="1"></label>
     <label>Part name (optional)<input id="nm" autocomplete="off" maxlength="40"></label>
   </div>
-  <label class="chk"><input type="checkbox" id="sand"> Wide belt + drum sander are running</label>
   <p class="hint">Inches: 3/4, 1-1/4, 1 1/4 or 0.75 all work. Length runs along the grain. Starts from 4/4 stock.</p>
   <div id="err"></div>
   <button class="btn" id="go" type="button">Print it</button>
@@ -217,8 +216,8 @@ function update(){
   const qbad=!(v.q>=1&&v.q<=200);$('q').classList.toggle('bad',qbad);
   if(bad.length||qbad){$('err').textContent=qbad?'How many: a whole number from 1 to 200.':'Enter inches, like 3/4 or 1-1/4.';$('go').disabled=true;return}
   $('err').textContent='';$('go').disabled=false;
-  try{localStorage.setItem('stockslip',JSON.stringify({t:$('t').value,w:$('w').value,l:$('l').value,q:$('q').value,nm:$('nm').value,sand:$('sand').checked}))}catch(e){}
-  cur=plan(v.T,v.W,v.L,v.q,$('sand').checked);render(cur,$('nm').value.trim());
+  try{localStorage.setItem('stockslip',JSON.stringify({t:$('t').value,w:$('w').value,l:$('l').value,q:$('q').value,nm:$('nm').value}))}catch(e){}
+  cur=plan(v.T,v.W,v.L,v.q,true);render(cur,$('nm').value.trim());
 }
 
 // ---------------------------------------------------------------- send to the print queue
@@ -240,9 +239,9 @@ async function send(){
   $('go').disabled=false;
 }
 
-['t','w','l','q','nm','sand'].forEach(id=>$(id).addEventListener('input',()=>{$('msg').textContent='';update()}));
+['t','w','l','q','nm'].forEach(id=>$(id).addEventListener('input',()=>{$('msg').textContent='';update()}));
 $('go').addEventListener('click',send);
-try{const sv=JSON.parse(localStorage.getItem('stockslip')||'null');if(sv){$('t').value=sv.t;$('w').value=sv.w;$('l').value=sv.l;$('q').value=sv.q;$('nm').value=sv.nm||'';$('sand').checked=!!sv.sand}}catch(e){}
+try{const sv=JSON.parse(localStorage.getItem('stockslip')||'null');if(sv){$('t').value=sv.t;$('w').value=sv.w;$('l').value=sv.l;$('q').value=sv.q;$('nm').value=sv.nm||''}}catch(e){}
 Promise.all(['700 46px "Barlow Condensed"','600 25px Barlow','700 25px Barlow','500 21px Barlow'].concat(['500 23px Barlow','600 24px Barlow','700 28px "Barlow Condensed"']).map(f=>document.fonts.load(f))).catch(()=>{}).finally(update);
 }
 </script>
