@@ -22,6 +22,7 @@ input,select,button{font:inherit;color:inherit}
 input,select{width:100%;margin-top:4px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:18px}
 input.bad{border-color:#c8261b}
 .row2{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:10px}
+.chk{display:flex;gap:10px;align-items:center;margin-top:12px;font-size:15px}.chk input{width:22px;height:22px;margin:0}
 .hint{color:var(--soft);font-size:13px;margin:6px 2px 0}
 .btn{display:block;width:100%;margin-top:14px;padding:15px;border:0;border-radius:12px;background:var(--ink);color:#fff;font-weight:700;font-size:18px}
 .btn:disabled{opacity:.5}
@@ -34,7 +35,7 @@ input.bad{border-color:#c8261b}
 </style>
 </head>
 <body>
-<header><h1>Stock to Size slip</h1><p>Finished size in, milling steps out on the receipt printer.</p></header>
+<header><h1>Stock to Size slip</h1><p>Finished size in, the shop milling steps out on the receipt printer.</p></header>
 <main>
   <div class="grid">
     <label>Thickness<input id="t" inputmode="decimal" autocomplete="off" value="3/4"></label>
@@ -43,9 +44,10 @@ input.bad{border-color:#c8261b}
   </div>
   <div class="row2">
     <label>How many<input id="q" inputmode="numeric" value="1"></label>
-    <label>Starting stock<select id="s"><option value="hw">4/4 hardwood (1")</option><option value="cx">2x lumber (1-1/2")</option></select></label>
+    <label>Part name (optional)<input id="nm" autocomplete="off" maxlength="40"></label>
   </div>
-  <p class="hint">Inches: 3/4, 1-1/4, 1 1/4 or 0.75 all work. Length runs along the grain.</p>
+  <label class="chk"><input type="checkbox" id="sand"> Wide belt + drum sander are running</label>
+  <p class="hint">Inches: 3/4, 1-1/4, 1 1/4 or 0.75 all work. Length runs along the grain. Starts from 4/4 stock.</p>
   <div id="err"></div>
   <button class="btn" id="go" type="button">Print it</button>
   <div id="msg"></div>
@@ -54,94 +56,129 @@ input.bad{border-color:#c8261b}
 </main>
 <script>
 {
-// ---------------------------------------------------------------- milling rules (same as the Stock to Size tool)
-const C={maxW:4,over:1/16,minL:13,jointer:6,planerMax:20,sanderMax:36,miter:12,kerf:1/8,lenA:1,widA:1/4,stripOver:1/16,panelA:1/4,maxBlankL:36,push:6,outfeed:48,narrow:1/2,minT:1/4,maxThick:3,pass:1/16};
-const STOCK={hw:{t:1,bill:1,short:'4/4 shop hardwood',name:'4/4 skip-planed shop hardwood'},cx:{t:1.5,bill:1.5,short:'2x construction',name:'2x construction lumber'}};
-const up16=x=>Math.ceil(x*16-1e-9)/16, up4=x=>Math.ceil(x*4-1e-9)/4;
-const fmt=x=>{if(!isFinite(x))return'—';const n=Math.round(x*16);const w=Math.floor(n/16);let r=n%16,d=16;while(r&&r%2===0){r/=2;d/=2}const s=(w?w:'')+(w&&r?'-':'')+(r?r+'/'+d:'')+(n===0?'0':'');return(Math.abs(x-n/16)>.003?'≈':'')+s+'"'};
-const dec=x=>x.toFixed(3)+'"';
+// ---------------------------------------------------------------- milling rules
+// Procedure from the shop's "Milling Steps" plan, set up for a 6" jointer.
+// sand=false means the wide belt and drum sander aren't running yet.
+const MAXBLANK=48,KERF=1/8;
+const up16=x=>Math.ceil(x*16-1e-9)/16;
+const fmt=(x,D=16)=>{if(!isFinite(x))return'—';const n=Math.round(x*D);const w=Math.floor(n/D);let r=n%D,d=D;while(r&&r%2===0){r/=2;d/=2}return(w?w:'')+(w&&r?'-':'')+(r?r+'/'+d:(w?'':'0'))+'"'};
 const parse=v=>{let s=String(v||'').trim().toLowerCase().replace(/(inches|inch|in\.?|["”″])\s*$/,'').trim();const U={'¼':'1/4','½':'1/2','¾':'3/4','⅛':'1/8','⅜':'3/8','⅝':'5/8','⅞':'7/8'};s=s.replace(/[¼½¾⅛⅜⅝⅞]/g,c=>' '+U[c]).trim();let m;if((m=s.match(/^(\d+(?:\.\d+)?|\.\d+)$/)))return+m[1];if((m=s.match(/^(?:(\d+)\s*[-\s]\s*)?(\d+)\s*\/\s*(\d+)$/))){if(!+m[3])return NaN;return(m[1]?+m[1]:0)+ +m[2]/ +m[3]}return NaN};
-const S=(m,h,p,safe,sp)=>({m,h,p,safe:safe||[],sp});
-function arrange(L,W,q,maxW){
-  const alongMax=L>=C.minL?1:Math.max(1,Math.floor((C.maxBlankL-C.lenA+C.kerf)/(L+C.kerf)));
-  const acrossMax=Math.max(1,Math.floor((maxW-1/16)/(W+3/16)));
-  const blanks=Math.ceil(q/(alongMax*acrossMax)),p=Math.ceil(q/blanks);
-  const along=Math.min(alongMax,p),across=Math.ceil(p/along);
-  return{blanks,p,along,across,bL:up4(Math.max(C.minL,along*L+(along-1)*C.kerf+C.lenA)),bW:up16(across*(W+3/16)+1/16)};
+const r16=x=>Math.round(x*16)/16;
+const saw=w=>w<=6.6875?'fixed miter saw':w<=13?'13" sliding miter saw':w<=18?'table saw sled':'circular saw + straightedge';
+const PROC={A:'A single part',B:'B edge-glued panel',C:'C face-glued thick part',D:'D thin or narrow part',E:'E short parts in one blank'};
+
+function plan(T,W,L,q,sand){
+  const p={T,W,L,q,sand,flags:[],notes:[],proc:[]};
+  if(T>W){[p.T,p.W]=[W,T];T=p.T;W=p.W;p.notes.push(`Thickness and width swapped: ${fmt(T)} thick, ${fmt(W)} wide.`)}
+  if(T<3/8){p.thin=true;p.proc.push('D')}
+  if(T<=3/8){p.resaw=true;p.flags.push(['stop','Parts 3/8" thick or less start with resawing. See the instructor first.'])}
+  if(T>7/8&&T<=15/16)p.flags.push(['warn',`${fmt(T)} from one board leaves almost nothing to flatten. Pick a flat board, or face glue two layers.`]);
+  if(T>15/16){p.layers=Math.ceil(T/0.875-1e-9);p.proc.push('C')}
+  if(W>5.5){if(p.layers)p.stop='This part needs a face glue-up and an edge-glued panel.';else{p.strips=Math.ceil((W+.25)/4);p.share=(W+.25)/p.strips;p.proc.push('B')}}
+  if(W<3/8){if(p.layers)p.stop='Thick parts narrower than 3/8" are planned with the instructor.';else{p.narrow=true;if(!p.proc.includes('D'))p.proc.push('D')}}
+  p.hold=W>13&&W<=18?4:6;p.handle=L<p.hold?p.hold:.5;
+  if(L<12){p.per=Math.max(1,Math.min(q,Math.floor((MAXBLANK-.5-p.handle)/(L+KERF))));p.blankL=Math.max(12,up16(.5+p.per*(L+KERF)+p.handle));p.proc.push('E')}else{p.per=1;p.blankL=L+1}
+  p.units=Math.ceil(q/p.per);
+  const pw=W+.25;
+  if(p.strips){
+    if(pw>32)p.flags.push(['stop',`The ${fmt(pw)} panel is too wide for the wide belt sander (32" max). Flushing and thicknessing are done with the instructor.`]);
+    else if(pw>20&&!sand)p.flags.push(['stop',`The ${fmt(pw)} panel is too wide for the planer, and the wide belt isn't running yet. Thicknessing is done with the instructor.`]);
+    else if(pw>20)p.flags.push(['warn',`The ${fmt(pw)} panel goes to thickness on the wide belt sander, two passes per side.`]);
+  }
+  if(W>18)p.flags.push(['stop',`At ${fmt(W)} wide, the final crosscut is a circular saw with a straightedge. See the instructor.`]);
+  if(p.thin)p.flags.push(['warn',sand?`Thin part: plane to 3/8", then take it to ${fmt(T)} on the wide belt sander.`:`Thin part: the wide belt isn't running yet, so planing under 3/8" needs a backer board. See the instructor.`]);
+  if(p.narrow)p.flags.push(['warn',`${fmt(W)} is under 3/8", so it is ripped on the offcut side, away from the fence.`]);
+  if(!p.proc.length)p.proc.push('A');
+  if(p.narrow){p.spb=Math.max(1,Math.floor(4.5/(W+KERF+1/16)));const blanks=Math.ceil(p.units/p.spb);p.blankW=Math.max(2.5,up16(Math.min(p.units,p.spb)*(W+KERF+1/16)+.5));p.rows=[['Rip blank',blanks,p.blankW,p.blankL,`makes ${Math.min(p.units,p.spb)} strips`]];p.roughW=p.blankW}
+  else if(p.strips){p.finalRip=up16(p.share+1/16);p.roughW=up16(p.share+.25);p.rows=[['Panel strip',p.units*p.strips,p.roughW,p.blankL,`${p.strips} per panel`]]}
+  else if(p.layers){p.roughW=up16(W+.25);p.rows=[['Glue layer',p.units*p.layers,p.roughW,p.blankL,`${p.layers} per blank`]]}
+  else{p.roughW=up16(W+.25);p.rows=[[p.per>1?'Blank':'Part',p.units,p.roughW,p.blankL,p.per>1?`${p.per} parts each`:'']]}
+  p.bf=p.rows.reduce((a,r)=>a+r[1]*r[2]*r[3]/144,0);
+  return p;
 }
-function passes(from,to){return Math.max(0,Math.ceil((from-to)/C.pass-1e-6))}
-function getBlank(st,bW,bL,count,what,rough=true){return[
-  S('Lumber rack','Pick your board'+(count>1?'s':'')),
-  S('Miter saw',`Crosscut ${count>1?'each blank':'the blank'} to ${fmt(bL)}`+(count>1?` (${count})`:'')),
-  ...(rough?[S('Bandsaw',`Over ${fmt(C.jointer)} wide? Rough-rip to ${fmt(bW+1/4)}`)]:[])]}
-function lengthSteps(L,along,q,w){const tool=w>C.miter?'Track saw':'Miter saw';
-  return{h:'Final length',s:[S(tool,'Square one end'),S(tool,`Cut to ${fmt(L)}`+(along>1?`: stop block, ${along} per strip`:q>1?': use a stop block':''),'',[],L<1?'Parts under 1" long: instructor plan':null)]}}
-function plan(i){
-  const st=STOCK[i.stock];let{T,W,L,q}=i;const notes=[],flags=[];
-  if(T>W){[T,W]=[W,T];notes.push(`Thickness and width swapped: ${fmt(T)} thick, ${fmt(W)} wide.`)}
-  const maxT=st.t-C.over,thick=T>maxT+1e-6,wide=W>C.maxW+1e-6;
-  const P={T,W,L,q,st,notes,flags,phases:[],blanks:[],stop:null};
-  if(L>96)notes.push('Longer than 8 ft rack stock: check with the instructor.');
-  if(thick&&wide){Object.assign(P,{path:'stop',name:'Instructor plan',why:`${fmt(T)} thick and ${fmt(W)} wide needs a face glue-up and an edge glue-up.`});return P}
-  if(T>C.maxThick){Object.assign(P,{path:'stop',name:'Instructor plan',why:`${fmt(T)} thick is more than the 10" saw can cut in one pass.`});return P}
-  if(T<C.minT)flags.push('Under 1/4" thick: backer board on the planer.');
-  if(W<C.narrow)flags.push('Under 1/2" wide: thin-rip setup on the table saw.');
-  if(L<1)flags.push('Under 1" long: instructor plan for the last cut.');
-  const spT=T<C.minT?'Special setup: backer board':null,spW=W<C.narrow?'Special setup: thin rip':null;
-  if(!thick&&!wide){
-    const a=arrange(L,W,q,C.jointer),n=passes(st.t,T+C.over);
-    Object.assign(P,{path:'single',name:'Single board'});
-    P.blanks.push({n:a.blanks,t:st.t,w:a.bW,l:a.bL,makes:a.p>1?`${a.p} parts`:'1 part'});
-    P.phases=[{h:'Get your blank',s:getBlank(st,a.bW,a.bL,a.blanks)},
-      {h:'Final thickness',s:[S('Jointer','Joint one face flat'),S('Planer',`Plane to ${fmt(T+C.over)} (${dec(T+C.over)})`+(n?`, ~${n} pass${n>1?'es':''}`:''),'',[],spT),S('Wide belt',`Sand to ${fmt(T)} (${dec(T)})`)]},
-      {h:'Final width',s:[S('Jointer','Joint one edge'),S('Table saw',`Rip to ${fmt(W)}`+(a.across>1?`: ${a.across} strips, re-joint between`:'')+(W<=C.push?' (push stick)':''),'',[],spW)]},
-      lengthSteps(L,a.along,q,W)];
-    return P;
+
+// Steps, abbreviated for the receipt. Each: [phase, stage, text, instructor?]
+function steps(p,name){
+  const S=[];let ph='ROUGH CUT';const add=(st,t,inst)=>S.push([ph,st,t,!!inst]);
+  const {T,W,L,q,sand}=p,n=p.rows[0][1],what=p.rows[0][0].toLowerCase()+(n>1?'s':'');
+  if(p.resaw)add('Resaw','See the instructor about resawing. The steps below assume resawn stock.',true);
+  add('Lay out',`Check for cracks, loose knots, metal and end checks. Chalk ${n} ${what}, ${fmt(p.blankL)} long × at least ${fmt(p.roughW)} wide.`+(n>1?` A board ${fmt(up16(2*p.roughW+KERF+.5))} wide gives 2; ${fmt(up16(3*p.roughW+2*KERF+.5))} gives 3.`:''));
+  if(L<12)add('Plan the blank',`${p.per} part${p.per>1?'s':''} per ${fmt(p.blankL)} blank: 1/2" to square + ${p.per} × (${fmt(L)} + 1/8" kerf) + ${p.handle>.5?p.hold+'" to hold for the last cut':'1/2" for the far end'}.`);
+  add('Rough crosscut',`Cut to ${fmt(p.blankL)}. Miter saw only if the board doesn't rock (fixed to 6-11/16" wide, slider to 13"). Cupped: edges down. Rocks or badly bowed: bandsaw.`);
+  add('Straight edge',`Check against a straightedge. Crook 1/4" or less: joint it. More: bandsaw to a line, then joint.`);
+  add('Rough rip',`Rip to ${fmt(p.roughW)}, jointed edge on the fence.`+(n>1?' Re-joint the sawn edge before each next rip.':'')+' Rocks on the table: bandsaw.');
+  ph='MILL';
+  const flat=()=>add('Flatten a face','6" jointer, cup side down, push blocks. Passes of 1/16" or less until flat full length.');
+  const sq=()=>add('Joint an edge','Face against the fence. Check 90° with a square. Mark the face and edge.');
+  const crit=sand?` Critical thickness: plane to ${fmt(T+1/32,32)}, then wide belt to ${fmt(T)}.`:'';
+  const thick=w=>p.thin?(sand?`Plane ${w} to 3/8", flat face down first, flipping between passes. Then wide belt to ${fmt(T)}, light passes both faces.`:`Plane ${w} to ${fmt(T)} on a backer board with the instructor, flipping between passes.`):`Plane ${w} to ${fmt(T)}, flat face down first, flipping between passes.${crit}`;
+  if(!p.layers)flat();
+  if(p.strips){
+    add('Even the strips',`Plane all ${n} strips to one thickness, just enough to clean up both faces. Leave them thick.`);
+    sq();
+    add('Rip the strips',`Rip each strip to ${fmt(p.finalRip)}, jointed edge on the fence.`);
+    add('Joint glue edges','One light jointer pass on every glue edge, sawn edges too.');
+    ph='GLUE-UP';
+    add('Arrange',`${p.strips} strips per panel. Alternate growth rings up/down, match color and grain. Draw a cabinetmaker's triangle.`);
+    add('Dry fit','Clamp with no glue. Joints close with light pressure, no gaps. Re-joint any that don\'t.');
+    add('Glue up','Glue both edges. Parallel jaw clamps, 8" apart or less, faces flush. 45-60 min in clamps, then overnight. No machining until tomorrow.');
+    add('Scrape the glue','Next day: glue scraper on both faces and edges.');
+    ph='FINAL SIZE';
+    const pw=W+.25,two=pw>16?', two passes per side':'';
+    if(pw>32||(pw>20&&!sand)){add('Flush + thickness',`See the instructor to flush the joints and bring the panel to ${fmt(T)}.`,true)}
+    else{
+      if(sand)add('Flush the joints',`Wide belt, light passes${two}, both faces.`);
+      add('Thickness',pw>20?`Too wide for the planer. Wide belt to ${fmt(T)}${two}, equally from both faces.`:thick('the panel'));
+    }
+    add('Straighten','Joint one long edge of the panel straight and square.');
+    add('Final width',`Rip to ${fmt(W)}, jointed edge on the fence.`);
+  }else if(p.layers){
+    add('Prep glue faces',`Flatten the glue face of each layer on the jointer${sand?' or wide belt':''}. Keep every layer full thickness.`);
+    ph='GLUE-UP';
+    add('Orient',`Stack ${p.layers} layers per blank, grain the same direction. Mark the order.`);
+    add('Glue up','Glue one face per joint. Parallel jaw clamps: clamp lightly, line up edges and ends, then full pressure, 8" apart or less. 45-60 min, then overnight. No machining until tomorrow.');
+    add('Scrape the glue','Next day: glue scraper on all four long sides.');
+    ph='FINAL SIZE';
+    add('Square the blank','Joint one face, then one edge square to it.');
+    add('Thickness',`Plane to ${fmt(T)} equally from both faces, jointed face down first, flipping between passes.${crit}`);
+    add('Final width',Math.abs(W-T)<.01?`Jointed side down, plane the fourth side to ${fmt(W)}.`:`Rip or plane to ${fmt(W)}, jointed edge on the fence.`);
+  }else{
+    add('Thickness',thick(n>1?'each piece':'the piece'));
+    sq();
+    ph='FINAL SIZE';
+    if(p.narrow){
+      add('Narrow rips',`Rip ${fmt(W)} strips on the offcut side: the strip falls away from the fence. Push stick. You need ${p.units}.`);
+      add('Re-joint between rips','One jointer pass on the blank\'s sawn edge before each next rip.');
+    }else add('Final width',`Rip to ${fmt(W)}, jointed edge on the fence.`);
   }
-  if(thick){
-    let n=2;const stack=k=>k*st.t-(k-1)*2/32;while(stack(n)-1/16<T+C.over)n++;
-    const a=arrange(L,W,q,C.jointer),th=stack(n),ps=passes(th-1/16,T+C.over);
-    Object.assign(P,{path:'face',name:`Face glue-up, ${n} layers`});
-    P.blanks.push({n:a.blanks*n,t:st.t,w:a.bW,l:a.bL,makes:`${n} layers per glue-up`});
-    P.phases=[{h:'Get your boards',s:getBlank(st,a.bW,a.bL,a.blanks*n)},
-      {h:'Glue faces',s:[S('Jointer','Joint the glue faces'),S('Glue bench','Glue + clamp, grain the same way')]},
-      {h:'Final thickness',s:[S('Jointer','Joint one face of the glue-up'),S('Planer',`Plane to ${fmt(T+C.over)} (${dec(T+C.over)}), ~${ps} pass${ps===1?'':'es'}`),S('Wide belt',`Sand to ${fmt(T)} (${dec(T)})`)]},
-      {h:'Final width',s:[S('Scraper','Scrape the squeeze-out'),S('Jointer','Joint one edge'),S('Table saw',`Rip to ${fmt(W)}`+(W<=C.push?' (push stick)':''),'',[],spW)]},
-      lengthSteps(L,a.along,q,W)];
-    return P;
-  }
-  const pw=W+C.panelA,ns=Math.ceil(pw/C.maxW-1e-9),s=up16(pw/ns),act=ns*s;
-  if(act>C.sanderMax){Object.assign(P,{path:'stop',name:'Instructor plan',why:`The panel would be ${fmt(act)} wide. Over 36" can't be planed or sanded here.`});return P}
-  const alongMax=L>=C.minL?1:Math.max(1,Math.floor((C.maxBlankL-C.lenA+C.kerf)/(L+C.kerf)));
-  const np=Math.ceil(q/alongMax),along=Math.ceil(q/np),PL=up4(Math.max(C.minL,along*L+(along-1)*C.kerf+C.lenA)),noPlane=act>C.planerMax;
-  Object.assign(P,{path:'panel',name:`Edge-glued panel, ${ns} strips`});
-  P.blanks.push({n:ns*np,t:st.t,w:s+1/4,l:PL,makes:`${ns} strips per panel`});
-  if(noPlane)notes.push('Over 20" wide: plane the strips before glue-up.');
-  const n=passes(st.t,T+C.over),ph=[{h:'Get your boards',s:getBlank(st,s+1/4,PL,ns*np,'',noPlane)}];
-  if(noPlane)ph.push({h:'Thickness strips first',s:[S('Jointer','Joint one face of each strip'),S('Planer',`Plane every strip to ${fmt(T+C.over)} (${dec(T+C.over)})`,'',[],spT)]});
-  ph.push({h:'Make the strips',s:[S('Jointer','Joint one edge'),S('Table saw',`Rip to ${fmt(s+C.stripOver)}`),S('Jointer',`Re-joint to ${fmt(s)} (${ns*np} strips)`)]},
-    {h:'Glue into a panel',s:[S('Glue bench','Alternate end grain, dry-clamp, glue, clamp')]},
-    {h:'Final thickness',s:[S('Scraper','Scrape the glue, both faces'),...(noPlane?[]:[S('Planer',`Plane to ${fmt(T+C.over)} (${dec(T+C.over)}), ~${n} pass${n===1?'':'es'}`,'',[],spT)]),S('Wide belt',`Sand to ${fmt(T)} (${dec(T)})`)]},
-    {h:'Final width',s:[S('Jointer','Joint one edge of the panel'),S('Table saw',`Rip to ${fmt(W)}`)]},
-    lengthSteps(L,along,q,W));
-  P.phases=ph;return P;
+  ph='FINAL SIZE';
+  add('Final length',L<12?`On the ${saw(W)}: square one end, then cut ${p.per>1?p.per+' parts':'the part'} at ${fmt(L)} with a stop block, holding the long end. `+(p.handle>.5?`Stop when the piece in your hand is under ${p.hold}"; the rest is scrap.`:'Last one: flip it, square the far end, cut against the stop.'):`Trim about 1/2" to square one end, then cut to ${fmt(L)} with a stop block on the ${saw(W)}.`,W>18);
+  if(sand)add('Surface prep',W>50?'Too wide for the drum sander. See the instructor.':`Drum sander, light passes${W>25?', two per side':''}, both faces. Then sand per shop standard.`,W>50);
+  else add('Surface prep','Remove planer marks with the random orbit sander, then sand per shop standard.');
+  add('Label + check',`Mark each part${name?' "'+name+'"':''} and measure: ${fmt(T)} × ${fmt(W)} × ${fmt(L)}. You need ${q}.`);
+  return S;
 }
 
 // ---------------------------------------------------------------- the receipt
 const $=id=>document.getElementById(id);
 const W=576,PAD=18;
-const FONT={title:'700 46px "Barlow Condensed"',size:'700 34px "Barlow Condensed"',sub:'600 24px Barlow',bar:'700 28px "Barlow Condensed"',step:'600 25px Barlow',small:'500 21px Barlow',mach:'700 25px Barlow'};
+const FONT={title:'700 46px "Barlow Condensed"',size:'700 34px "Barlow Condensed"',sub:'600 24px Barlow',bar:'700 28px "Barlow Condensed"',step:'600 25px Barlow',small:'500 21px Barlow',mach:'700 25px Barlow',body:'500 23px Barlow'};
 function wrap(ctx,text,font,maxW){ctx.font=font;const out=[];let line='';for(const w of String(text).split(/\s+/)){const t=line?line+' '+w:w;if(ctx.measureText(t).width<=maxW||!line)line=t;else{out.push(line);line=w}}if(line)out.push(line);return out}
-function receipt(P){
+function receipt(P,name){
   // ops: [kind, ...] drawn twice (measure, then paint)
   const ops=[];const add=(...a)=>ops.push(a);
-  add('text',fmt(P.T)+' × '+fmt(P.W)+' × '+fmt(P.L),FONT.size,PAD,40);
-  add('para',`Qty ${P.q} · ${P.st.short} · ${P.name}`,FONT.sub,PAD,34);
-  P.blanks.forEach(b=>add('text',`PULL ${b.n} × ${fmt(b.t)} × ${fmt(b.w)} × ${fmt(b.l)}`,FONT.size,PAD,42));
-  [...P.flags,...P.notes].forEach(f=>add('para','! '+f,FONT.small,PAD,28));
-  if(P.path==='stop'){add('bar','SEE THE INSTRUCTOR');add('para',P.why,FONT.step,PAD,32);return ops}
-  let k=0;
-  P.phases.forEach(ph=>{add('bar',ph.h.toUpperCase());ph.s.forEach(s=>{k++;add('step',k,s.m,s.h);if(s.sp)add('para','! '+s.sp,FONT.small,PAD+70,28)})});
+  if(name)add('para',name,FONT.size,PAD,40);
+  add('text',fmt(P.T)+' × '+fmt(P.W)+' × '+fmt(P.L)+'  qty '+P.q,FONT.size,PAD,40);
+  add('para','Procedure '+P.proc.map(k=>PROC[k]).join(' + '),FONT.sub,PAD,32);
+  if(!P.sand)add('para','Wide belt + drum sander: not running',FONT.small,PAD,28);
+  if(P.stop){add('bar','SEE THE INSTRUCTOR');add('para',P.stop,FONT.step,PAD,32);return ops}
+  add('bar','ROUGH CUT LIST · '+(P.resaw?'RESAWN':'4/4'));
+  P.rows.forEach(r=>{add('text',`${r[1]} × ${fmt(r[2])} × ${fmt(r[3])}`,FONT.size,PAD,42);add('para',r[0]+(r[4]?' · '+r[4]:''),FONT.small,PAD,28)});
+  add('para',`About ${P.bf.toFixed(1)} bd ft`,FONT.small,PAD,28);
+  [...P.flags.map(f=>(f[0]==='stop'?'!! ':'! ')+f[1]),...P.notes.map(n=>'! '+n)].forEach(f=>add('para',f,FONT.small,PAD,28));
+  let k=0,last='';
+  steps(P,name).forEach(([ph,st,t,inst])=>{if(ph!==last){add('bar',ph);last=ph}k++;add('step',k,inst?st.toUpperCase()+' · INSTRUCTOR':st,t)});
+  add('para','Eye + ear protection, dust collection on, guards in place, push sticks, one operator per machine.',FONT.small,PAD,28);
   return ops;
 }
 function paint(ctx,ops,draw){
@@ -153,18 +190,18 @@ function paint(ctx,ops,draw){
     else if(o[0]==='para'){for(const ln of wrap(ctx,o[1],o[2],W-o[3]-PAD)){if(draw){ctx.fillStyle='#000';ctx.font=o[2];ctx.fillText(ln,o[3],y+o[4]-8)}y+=o[4]}}
     else if(o[0]==='bar'){y+=10;if(draw){ctx.fillStyle='#000';ctx.fillRect(0,y,W,38);ctx.fillStyle='#fff';ctx.font=FONT.bar;ctx.fillText(o[1],PAD,y+29)}y+=46}
     else if(o[0]==='step'){
-      const x0=PAD+70,lines=wrap(ctx,o[3],FONT.step,W-x0-PAD);
+      const x0=PAD+70,lines=wrap(ctx,o[3],FONT.body,W-x0-PAD);
       if(draw){ctx.strokeStyle='#000';ctx.lineWidth=3;ctx.strokeRect(PAD+2,y+6,24,24);ctx.fillStyle='#000';ctx.font=FONT.mach;ctx.fillText(String(o[1]),PAD+36,y+28);
-        ctx.font=FONT.small;ctx.fillText(o[2],x0,y+24)}
-      y+=30;
-      for(const ln of lines){if(draw){ctx.font=FONT.step;ctx.fillText(ln,x0,y+24)}y+=30}
+        ctx.font=FONT.mach;ctx.fillText(o[2],x0,y+26)}
+      y+=32;
+      for(const ln of lines){if(draw){ctx.font=FONT.body;ctx.fillText(ln,x0,y+22)}y+=28}
       y+=6}
   }
   if(draw){ctx.fillStyle='#000';ctx.fillRect(0,y+8,W,3)}
   return y+30;
 }
-function render(P){
-  const cv=$('cv'),ctx=cv.getContext('2d'),ops=receipt(P);
+function render(P,name){
+  const cv=$('cv'),ctx=cv.getContext('2d'),ops=receipt(P,name);
   const h=paint(ctx,ops,false);cv.height=h;
   ctx.fillStyle='#fff';ctx.fillRect(0,0,W,h);paint(ctx,ops,true);
   // pure black and white, so the printer gets crisp text
@@ -175,13 +212,13 @@ function render(P){
 
 let cur=null;
 function update(){
-  const v={T:parse($('t').value),W:parse($('w').value),L:parse($('l').value),q:Math.round(+$('q').value),stock:$('s').value};
+  const v={T:r16(parse($('t').value)),W:r16(parse($('w').value)),L:r16(parse($('l').value)),q:Math.round(+$('q').value)};
   const bad=['t','w','l'].filter((k,i)=>!([v.T,v.W,v.L][i]>0));['t','w','l'].forEach(k=>$(k).classList.toggle('bad',bad.includes(k)));
   const qbad=!(v.q>=1&&v.q<=200);$('q').classList.toggle('bad',qbad);
   if(bad.length||qbad){$('err').textContent=qbad?'How many: a whole number from 1 to 200.':'Enter inches, like 3/4 or 1-1/4.';$('go').disabled=true;return}
   $('err').textContent='';$('go').disabled=false;
-  try{localStorage.setItem('stockslip',JSON.stringify({t:$('t').value,w:$('w').value,l:$('l').value,q:$('q').value,s:$('s').value}))}catch(e){}
-  cur=plan(v);render(cur);
+  try{localStorage.setItem('stockslip',JSON.stringify({t:$('t').value,w:$('w').value,l:$('l').value,q:$('q').value,nm:$('nm').value,sand:$('sand').checked}))}catch(e){}
+  cur=plan(v.T,v.W,v.L,v.q,$('sand').checked);render(cur,$('nm').value.trim());
 }
 
 // ---------------------------------------------------------------- send to the print queue
@@ -203,10 +240,10 @@ async function send(){
   $('go').disabled=false;
 }
 
-['t','w','l','q','s'].forEach(id=>$(id).addEventListener('input',()=>{$('msg').textContent='';update()}));
+['t','w','l','q','nm','sand'].forEach(id=>$(id).addEventListener('input',()=>{$('msg').textContent='';update()}));
 $('go').addEventListener('click',send);
-try{const sv=JSON.parse(localStorage.getItem('stockslip')||'null');if(sv){$('t').value=sv.t;$('w').value=sv.w;$('l').value=sv.l;$('q').value=sv.q;$('s').value=sv.s}}catch(e){}
-Promise.all(['700 46px "Barlow Condensed"','600 25px Barlow','700 25px Barlow','500 21px Barlow'].map(f=>document.fonts.load(f))).catch(()=>{}).finally(update);
+try{const sv=JSON.parse(localStorage.getItem('stockslip')||'null');if(sv){$('t').value=sv.t;$('w').value=sv.w;$('l').value=sv.l;$('q').value=sv.q;$('nm').value=sv.nm||'';$('sand').checked=!!sv.sand}}catch(e){}
+Promise.all(['700 46px "Barlow Condensed"','600 25px Barlow','700 25px Barlow','500 21px Barlow'].concat(['500 23px Barlow','600 24px Barlow','700 28px "Barlow Condensed"']).map(f=>document.fonts.load(f))).catch(()=>{}).finally(update);
 }
 </script>
 </body>
