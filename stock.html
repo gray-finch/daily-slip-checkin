@@ -70,7 +70,7 @@ function plan(T,W,L,q,sand){
   const p={T,W,L,q,sand,flags:[],notes:[],proc:[]};
   if(T>W){[p.T,p.W]=[W,T];T=p.T;W=p.W;p.notes.push(`Thickness and width swapped: ${fmt(T)} thick, ${fmt(W)} wide.`)}
   if(T<3/8){p.thin=true;p.proc.push('D')}
-  if(T<=3/8){p.resaw=true;p.flags.push(['stop','Parts 3/8" thick or less start with resawing. See the instructor first.'])}
+  if(T<=3/8){p.resaw=true;p.flags.push(['stop','Parts 3/8" thick or less are resawn on the bandsaw with the instructor, after the pieces are flattened and edged.'])}
   if(T>7/8&&T<=15/16)p.flags.push(['warn',`${fmt(T)} from one board leaves almost nothing to flatten. Pick a flat board, or face glue two layers.`]);
   if(T>15/16){p.layers=Math.ceil(T/0.875-1e-9);p.proc.push('C')}
   if(W>5.5){if(p.layers)p.stop='This part needs a face glue-up and an edge-glued panel.';else{p.strips=Math.ceil((W+.25)/4);p.share=(W+.25)/p.strips;p.proc.push('B')}}
@@ -92,6 +92,7 @@ function plan(T,W,L,q,sand){
   else if(p.strips){p.finalRip=up16(p.share+1/16);p.roughW=up16(p.share+.25);p.rows=[['Panel strip',p.units*p.strips,p.roughW,p.blankL,`${p.strips} per panel`]]}
   else if(p.layers){p.roughW=up16(W+.25);p.rows=[['Glue layer',p.units*p.layers,p.roughW,p.blankL,`${p.layers} per blank`]]}
   else{p.roughW=up16(W+.25);p.rows=[[p.per>1?'Blank':'Part',p.units,p.roughW,p.blankL,p.per>1?`${p.per} parts each`:'']]}
+  if(p.resaw){const [lab,cnt,,,mk]=p.rows[0];p.rows[0][0]='Resaw piece';p.rows[0][1]=Math.ceil(cnt/2);p.rows[0][4]=`resaws into 2: ${cnt} ${lab.toLowerCase()}${cnt>1?'s':''}`+(mk&&mk!=='1 part'?` (${mk})`:'')}
   p.bf=p.rows.reduce((a,r)=>a+r[1]*r[2]*r[3]/144,0);
   return p;
 }
@@ -100,21 +101,23 @@ function plan(T,W,L,q,sand){
 function steps(p,name){
   const S=[];let ph='ROUGH CUT';const add=(st,t,inst)=>S.push([ph,st,t,!!inst]);
   const {T,W,L,q,sand}=p,n=p.rows[0][1],what=p.rows[0][0].toLowerCase()+(n>1?'s':'');
-  if(p.resaw)add('Resaw','See the instructor about resawing. The steps below assume resawn stock.',true);
-  add('Lay out',`Check for cracks, loose knots, metal and end checks. Chalk ${n} ${what}, ${fmt(p.blankL)} long × at least ${fmt(p.roughW)} wide.`+(n>1&&!p.resaw?` To get ${n>2?'more than one':'both'} from one board: ${fmt(up16(2*p.roughW+KERF+.5))} wide gives 2`+(n>2?`, ${fmt(up16(3*p.roughW+2*KERF+.5))} gives 3`:'')+'.':''));
+  add('Lay out',`Check for cracks, loose knots, metal and end checks. Chalk ${n} ${what}, ${fmt(p.blankL)} long × at least ${fmt(p.roughW)} wide.`+(n>1?` To get ${n>2?'more than one':'both'} from one board: ${fmt(up16(2*p.roughW+KERF+.5))} wide gives 2`+(n>2?`, ${fmt(up16(3*p.roughW+2*KERF+.5))} gives 3`:'')+'.':''));
   if(L<12)add('Plan the blank',`${p.per} part${p.per>1?'s':''} per ${fmt(p.blankL)} blank: 1/2" to square + ${p.per} × (${fmt(L)} + 1/8" kerf) + ${p.handle>.5?p.hold+'" to hold for the last cut':'1/2" for the far end'}.`);
   add('Rough crosscut',`Cut to ${fmt(p.blankL)}. Miter saw only if the board doesn't rock (fixed to 6-11/16" wide, slider to 13"). Cupped: edges down. Rocks or badly bowed: bandsaw.`);
   add('Straight edge',`Check against a straightedge. Crook 1/4" or less: joint it. More: bandsaw to a line, then joint.`);
-  add('Rough rip',`Rip to ${fmt(p.roughW)}, jointed edge on the fence.`+(n>1&&!p.resaw?' Re-joint the sawn edge before each next rip.':'')+' Rocks on the table: bandsaw.');
+  add('Rough rip',`Rip to ${fmt(p.roughW)}, jointed edge on the fence.`+(n>1?' Re-joint the sawn edge before each next rip.':'')+' Rocks on the table: bandsaw.');
   ph='MILL';
   const flat=()=>add('Flatten a face','6" jointer, cup side down, push blocks. Passes of 1/16" or less until flat full length.');
   const sq=()=>add('Joint an edge','Face against the fence. Check 90° with a square. Mark the face and edge.');
   const crit=sand?` Critical thickness: plane to ${fmt(T+1/32,32)}, then wide belt to ${fmt(T)}.`:'';
-  const thick=w=>p.thin?(sand?`Plane ${w} to 3/8", flat face down first, flipping between passes. Then wide belt to ${fmt(T)}, light passes both faces.`:`Plane ${w} to ${fmt(T)} on a backer board with the instructor, flipping between passes.`):`Plane ${w} to ${fmt(T)}, flat face down first, flipping between passes.${crit}`;
+  const fd=p.resaw?'smooth face down, sawn face up first':'flat face down first';
+  const resaw=()=>{sq();add('Resaw',`With the instructor: resaw each piece down the middle on the bandsaw, jointed face against the fence, jointed edge on the table. Each piece gives 2.`,true)};
+  const thick=w=>p.thin?(sand?`Plane ${w} to 3/8", ${fd}, flipping between passes. Then wide belt to ${fmt(T)}, light passes both faces.`:`Plane ${w} to ${fmt(T)} on a backer board with the instructor, flipping between passes.`):`Plane ${w} to ${fmt(T)}, ${fd}, flipping between passes.${crit}`;
   if(!p.layers)flat();
+  if(p.resaw)resaw();
   if(p.strips){
-    add('Even the strips',`Plane all ${n} strips to one thickness, just enough to clean up both faces. Leave them thick.`);
-    sq();
+    add('Even the strips',`Plane all ${p.strips*p.units} strips to one thickness, ${p.resaw?'smooth face down, sawn face up first, ':''}just enough to clean up both faces. Leave them thick.`);
+    if(!p.resaw)sq();
     add('Rip the strips',`Rip each strip to ${fmt(p.finalRip)}, jointed edge on the fence.`);
     add('Joint glue edges','One light jointer pass on every glue edge, sawn edges too.');
     ph='GLUE-UP';
@@ -142,8 +145,8 @@ function steps(p,name){
     add('Thickness',`Plane to ${fmt(T)} equally from both faces, jointed face down first, flipping between passes.${crit}`);
     add('Final width',Math.abs(W-T)<.01?`Jointed side down, plane the fourth side to ${fmt(W)}.`:`Rip or plane to ${fmt(W)}, jointed edge on the fence.`);
   }else{
-    add('Thickness',thick(n>1?'each piece':'the piece'));
-    sq();
+    add('Thickness',thick(n>1||p.resaw?'each piece':'the piece'));
+    if(!p.resaw)sq();
     ph='FINAL SIZE';
     if(p.narrow){
       add('Narrow rips',`Rip ${fmt(W)} strips on the offcut side: the strip falls away from the fence. Push stick. You need ${p.units}.`);
@@ -171,7 +174,7 @@ function receipt(P,name){
   add('para','Procedure '+P.proc.map(k=>PROC[k]).join(' + '),FONT.sub,PAD,32);
   if(!P.sand)add('para','Wide belt + drum sander: not running',FONT.small,PAD,28);
   if(P.stop){add('bar','SEE THE INSTRUCTOR');add('para',P.stop,FONT.step,PAD,32);return ops}
-  add('bar','ROUGH CUT LIST · '+(P.resaw?'RESAWN':'4/4'));
+  add('bar','ROUGH CUT LIST · 4/4');
   P.rows.forEach(r=>{add('text',`${r[1]} × ${fmt(r[2])} × ${fmt(r[3])}`,FONT.size,PAD,42);add('para',r[0]+(r[4]?' · '+r[4]:''),FONT.small,PAD,28)});
   add('para',`About ${P.bf.toFixed(1)} bd ft`,FONT.small,PAD,28);
   [...P.flags.map(f=>(f[0]==='stop'?'!! ':'! ')+f[1]),...P.notes.map(n=>'! '+n)].forEach(f=>add('para',f,FONT.small,PAD,28));
