@@ -101,7 +101,7 @@ function steps(p,name){
   const S=[];let ph='ROUGH CUT';const add=(st,t,inst)=>S.push([ph,st,t,!!inst]);
   const {T,W,L,q,sand}=p,n=p.rows[0][1],what=p.rows[0][0].toLowerCase()+(n>1?'s':'');
   if(p.resaw)add('Resaw','See the instructor about resawing. The steps below assume resawn stock.',true);
-  add('Lay out',`Check for cracks, loose knots, metal and end checks. Chalk ${n} ${what}, ${fmt(p.blankL)} long × at least ${fmt(p.roughW)} wide.`+(n>1?` A board ${fmt(up16(2*p.roughW+KERF+.5))} wide gives 2; ${fmt(up16(3*p.roughW+2*KERF+.5))} gives 3.`:''));
+  add('Lay out',`Check for cracks, loose knots, metal and end checks. Chalk ${n} ${what}, ${fmt(p.blankL)} long × at least ${fmt(p.roughW)} wide.`+(n>1?` To get ${n>2?'more than one':'both'} from one board: ${fmt(up16(2*p.roughW+KERF+.5))} wide gives 2`+(n>2?`, ${fmt(up16(3*p.roughW+2*KERF+.5))} gives 3`:'')+'.':''));
   if(L<12)add('Plan the blank',`${p.per} part${p.per>1?'s':''} per ${fmt(p.blankL)} blank: 1/2" to square + ${p.per} × (${fmt(L)} + 1/8" kerf) + ${p.handle>.5?p.hold+'" to hold for the last cut':'1/2" for the far end'}.`);
   add('Rough crosscut',`Cut to ${fmt(p.blankL)}. Miter saw only if the board doesn't rock (fixed to 6-11/16" wide, slider to 13"). Cupped: edges down. Rocks or badly bowed: bandsaw.`);
   add('Straight edge',`Check against a straightedge. Crook 1/4" or less: joint it. More: bandsaw to a line, then joint.`);
@@ -151,7 +151,7 @@ function steps(p,name){
     }else add('Final width',`Rip to ${fmt(W)}, jointed edge on the fence.`);
   }
   ph='FINAL SIZE';
-  add('Final length',L<12?`On the ${saw(W)}: square one end, then cut ${p.per>1?p.per+' parts':'the part'} at ${fmt(L)} with a stop block, holding the long end. `+(p.handle>.5?`Stop when the piece in your hand is under ${p.hold}"; the rest is scrap.`:'Last one: flip it, square the far end, cut against the stop.'):`Trim about 1/2" to square one end, then cut to ${fmt(L)} with a stop block on the ${saw(W)}.`,W>18);
+  add('Final length',q===1?`On the ${saw(W)}: trim about 1/2" to square one end, then measure ${fmt(L)} from it, mark and cut.`:L<12?`On the ${saw(W)}: square one end, then cut ${p.per} parts at ${fmt(L)} with a stop block so they all match, holding the long end. `+(p.handle>.5?`Stop when the piece in your hand is under ${p.hold}"; the rest is scrap.`:'Last one: flip it, square the far end, cut against the stop.'):`Trim about 1/2" to square one end, then cut to ${fmt(L)} with a stop block on the ${saw(W)} so all ${q} match.`,W>18);
   if(sand)add('Surface prep',W>50?'Too wide for the drum sander. See the instructor.':`Drum sander, light passes${W>25?', two per side':''}, both faces. Then sand per shop standard.`,W>50);
   else add('Surface prep','Remove planer marks with the random orbit sander, then sand per shop standard.');
   add('Label + check',`Mark each part${name?' "'+name+'"':''} and measure: ${fmt(T)} × ${fmt(W)} × ${fmt(L)}. You need ${q}.`);
