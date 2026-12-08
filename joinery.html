@@ -183,7 +183,7 @@ const TASKS=[
 },
 {id:'spline',name:'Splined Miter Corner',
  goal:'A mitered box corner, glued and then locked with splines cut in the spline jig.',
- gen(){const T=pick([5/8,11/16,3/4]),W=pick(R(1.75,3,1/8)),L=pick(R(6,10,1/4)),two=W>=2.25;return{T,W,L,two,s:two?pick([3/8,7/16,1/2]):W/2}},
+ gen(){const T=pick([5/8,11/16,3/4]),W=pick(R(1.75,3,1/8)),L=pick(R(6,10,1/4)),two=true;return{T,W,L,two,s:pick([3/8,7/16,1/2])}},  // always two splines per miter,
  key:d=>[d.W,d.s],
  sizes:d=>[['Thickness',d.T],['Height',d.W],['Length, each (long point)',d.L],[d.two?'Splines from each edge':'Spline from bottom edge',d.s]],
  steps:d=>[
