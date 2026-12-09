@@ -225,9 +225,15 @@ function update(){
 
 // ---------------------------------------------------------------- send to the print queue
 const API='https://api.github.com/repos/gray-finch/daily-slip/contents/';
-const tok=()=>{try{return localStorage.getItem('slip_token')}catch(e){return null}};
-function askToken(){$('tokbox').innerHTML='<div class="tok"><p>Paste the GitHub key you use on the check-in page (only needed once on this phone).</p><input id="tk" autocomplete="off"><button class="btn" id="tks" type="button">Save key</button></div>';
-  $('tks').onclick=()=>{const v=$('tk').value.trim();if(v){try{localStorage.setItem('slip_token',v)}catch(e){}$('tokbox').innerHTML='';send()}}}
+// On finchbench (the relay) students print with the class print code; on github.io it's the GitHub key.
+const RELAY=!/github\.io$/.test(location.hostname),TK=RELAY?'print_code':'slip_token';
+const tok=()=>{try{return localStorage.getItem(TK)}catch(e){return null}};
+function askToken(){$('tokbox').innerHTML='<div class="tok"><p>'+(RELAY?'Enter the class print code (only needed once on this device).':'Paste the GitHub key you use on the check-in page (only needed once on this phone).')+'</p><input id="tk" autocomplete="off"><button class="btn" id="tks" type="button">'+(RELAY?'Save code':'Save key')+'</button></div>';
+  $('tks').onclick=()=>{const v=$('tk').value.trim();if(v){try{localStorage.setItem(TK,v)}catch(e){}$('tokbox').innerHTML='';send()}}}
+const put=(name,message,b64)=>RELAY?fetch('/print',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:tok(),name,content:b64})})
+  :fetch(API+name,{method:'PUT',headers:{'Authorization':'Bearer '+tok(),'Accept':'application/vnd.github+json'},body:JSON.stringify({message,content:b64})});
+const refused=RELAY?'That print code was refused. Enter it again.':'The key was refused. Paste it again.';
+const said=s=>RELAY?(s===429?'Too many prints at once. Wait a minute and try again.':`Didn't send (${s}). Try again.`):`Didn't send (GitHub said ${s}). Try again.`;
 async function send(){
   if(!cur)return;if(!tok())return askToken();
   $('go').disabled=true;$('msg').textContent='Sending…';
@@ -235,9 +241,9 @@ async function send(){
   const stamp=new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
   const name=`queue/${stamp}-stock-${[cur.T,cur.W,cur.L].map(x=>fmt(x).replace(/["≈]/g,'').replace('/','_')).join('x')}.png`;
   try{
-    const r=await fetch(API+name,{method:'PUT',headers:{'Authorization':'Bearer '+tok(),'Accept':'application/vnd.github+json'},body:JSON.stringify({message:'Print: stock to size',content:b64})});
-    if(r.status===401||r.status===403){$('msg').textContent='The key was refused. Paste it again.';askToken()}
-    else $('msg').textContent=r.ok?'Sent. It prints in about a minute.':`Didn't send (GitHub said ${r.status}). Try again.`;
+    const r=await put(name,'Print: stock to size',b64);
+    if(r.status===401||r.status===403){$('msg').textContent=refused;askToken()}
+    else $('msg').textContent=r.ok?'Sent. It prints in about a minute.':said(r.status);
   }catch(e){$('msg').textContent="Didn't send: no connection. Try again."}
   $('go').disabled=false;
 }
