@@ -181,7 +181,8 @@ function rowHtml(it) {
 }
 
 function listCard(title, items, key) {
-  const open = items.filter(it => !S.done.has(it.id)), shut = items.filter(it => S.done.has(it.id));
+  const stays = it => !S.done.has(it.id) || LINGER.has(it.id);   // just-checked rows stay a few seconds
+  const open = items.filter(stays), shut = items.filter(it => !stays(it));
   if (!items.length) return "";
   let h = `<div class="card">${title ? `<h3>${esc(title)}</h3>` : ""}`;
   h += open.map(rowHtml).join("");
@@ -232,13 +233,21 @@ function render() {
   const j = $("#journal"); if (j) j.oninput = () => { S.journal = j.value; changed(); };
 }
 
+// A checked row stays in place, checked, for LINGER_MS before it slides away,
+// so there's time to see it (or tap it again to undo).
+const LINGER_MS = 4000, LINGER = new Map();
 function toggle(r) {
   const id = r.dataset.id;
   S.hl.delete(id);
+  clearTimeout(LINGER.get(id)); LINGER.delete(id);
   if (S.done.has(id)) { S.done.delete(id); changed(); render(); return; }
   S.done.add(id); changed();
-  r.classList.add("done"); r.querySelector(".box").innerHTML = ICON.check;
-  setTimeout(() => { r.classList.add("gone"); setTimeout(render, 230); }, 260);
+  LINGER.set(id, setTimeout(() => {
+    LINGER.delete(id);
+    const row = [...app.querySelectorAll(".row")].find(x => x.dataset.id === id);
+    if (row) { row.classList.add("gone"); setTimeout(render, 230); } else render();
+  }, LINGER_MS));
+  render();
 }
 
 // ------------------------------------------------------------------ saving (automatic)
